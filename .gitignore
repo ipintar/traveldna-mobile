@@ -1,0 +1,28 @@
+# Gradle, Kotlin, and build outputs
+.gradle/
+.gradle-user-home/
+.kotlin/
+**/build/
+**/target/
+.maven-repository/
+*.log
+local.properties
+# IDE and local settings
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+# Xcode and signing
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcarchive
+*.ipa
+*.p12
+*.mobileprovision
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks

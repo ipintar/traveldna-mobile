@@ -1,30 +1,24 @@
 package com.traveldna.app
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.traveldna.app.trip.TripsScreen
 
 @Composable
-fun App() {
+fun App(apiBaseUrl: String? = null) {
     MaterialTheme(
         colorScheme = lightColorScheme(
             primary = Color(0xFF176B58),
@@ -37,9 +31,8 @@ fun App() {
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
-                modifier = Modifier.fillMaxSize().safeDrawingPadding()
-                    .verticalScroll(rememberScrollState()).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(32.dp),
+                modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -54,28 +47,24 @@ fun App() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("My Trips", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                    Box(
-                        modifier = Modifier.fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(24.dp))
-                            .padding(horizontal = 24.dp, vertical = 48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text("No trips yet", style = MaterialTheme.typography.titleLarge)
-                            Text(
-                                text = "Your next adventure starts here.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
+                if (apiBaseUrl == null) {
+                    Text("My Trips", style = MaterialTheme.typography.headlineSmall)
+                    Text("Trip sync is unavailable.")
+                } else {
+                    TripsScreen(apiBaseUrl, modifier = Modifier.weight(1f))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun LocalConnectionPermission(onRequest: () -> Unit) {
+    MaterialTheme {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.safeDrawingPadding().padding(24.dp)) {
+                Text("Allow local network access to connect to the TravelDNA server.")
+                Button(onClick = onRequest) { Text("Allow local connection") }
             }
         }
     }

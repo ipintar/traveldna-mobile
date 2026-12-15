@@ -1,0 +1,55 @@
+package com.traveldna.app.trip
+
+import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.call.body
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.json.Json
+
+class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
+    private val tripsUrl = "${baseUrl.trimEnd('/')}/api/trips"
+    private val client = if (engine == null) {
+        HttpClient { configureTripsClient() }
+    } else {
+        HttpClient(engine) { configureTripsClient() }
+    }
+
+    suspend fun getTrips(): List<Trip> {
+        val response = client.get(tripsUrl)
+        if (response.status.value != 200) throw TripApiException("Could not load trips. Please try again.")
+        return response.body()
+    }
+
+    suspend fun createTrip(request: CreateTripRequest): Trip {
+        val response = client.post(tripsUrl) {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        when (response.status.value) {
+            201 -> return response.body()
+            400 -> throw TripApiException("Check the trip name and dates, then try again.")
+            else -> throw TripApiException("Could not save the trip. Refresh the list before trying again.")
+        }
+    }
+
+    fun close() = client.close()
+}
+
+class TripApiException(message: String) : Exception(message)
+
+private fun HttpClientConfig<*>.configureTripsClient() {
+    install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+    install(HttpTimeout) {
+        requestTimeoutMillis = 15_000
+        connectTimeoutMillis = 10_000
+        socketTimeoutMillis = 15_000
+    }
+}

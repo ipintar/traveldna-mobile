@@ -1,0 +1,75 @@
+# TravelDNA Mobile
+
+Android-first travel planning app built with Kotlin Multiplatform and a shared Compose UI for Android/iOS. The companion Java API is maintained separately in [traveldna-backend](https://github.com/ipintar/traveldna-backend).
+
+## Stack
+
+| Technology | Version |
+| --- | --- |
+| Kotlin / Compose Compiler / serialization plugin | 2.5.0 |
+| Compose Multiplatform / Material 3 | 1.13.0 |
+| AGP / Gradle Wrapper | 9.4.0 / 9.8.1 |
+| Gradle JDK / JVM bytecode | 21 / 17 |
+| AndroidX Activity Compose | 1.13.0 |
+| Android compile / target / min SDK | 37.1 / 37 / 24 |
+| Ktor | 3.6.2 |
+| kotlinx.serialization | 1.13.0 |
+| Coroutines | 1.11.0 |
+| kotlinx-datetime | 0.8.0 |
+
+Versions are centralized in gradle/libs.versions.toml, except for the Wrapper. Kotlin/Compose/AGP/Gradle versions follow the official compatibility matrix; datetime validates actual calendar dates. OkHttp is the Android HTTP engine, Darwin is available for future iOS integration. Sources: [KMP compatibility](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html), [Compose compatibility](https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html), [Ktor releases](https://ktor.io/docs/releases.html), [serialization](https://github.com/Kotlin/kotlinx.serialization/releases), [Coroutines](https://github.com/Kotlin/kotlinx.coroutines/releases), [datetime](https://github.com/Kotlin/kotlinx-datetime/releases).
+
+## Structure
+
+```text
+androidApp/     Android entry point, build configuration, debug network policy
+composeApp/     Shared UI, trip API, state, validation, and common tests
+iosApp/         SwiftUI wrapper and Xcode project
+gradle/         Version Catalog, daemon criteria, and Wrapper
+```
+
+## Android setup
+
+Open this repository root in Android Studio. Use the Wrapper and installed JDK 21; daemon criteria require 21, without automatic JDK download repositories. Install Android SDK Platform 37.1, Build Tools 36.0.0, Platform-Tools, and an emulator system image. A Pixel 8 x86_64 emulator with API 37 is sufficient. The ignored local.properties was copied for this machine; on fresh checkouts configure sdk.dir or ANDROID_HOME.
+
+Start PostgreSQL and the current backend in the companion repository, then run androidApp from Android Studio or use PowerShell at this repository root:
+
+```powershell
+.\gradlew.bat :androidApp:assembleDebug
+.\gradlew.bat :androidApp:installDebug
+```
+
+APK: androidApp/build/outputs/apk/debug/androidApp-debug.apk. On macOS/Linux use sh ./gradlew. Gradle, Kotlin, and Compose do not need global installations.
+
+Debug builds default to http://10.0.2.2:8080, the emulator alias for the host loopback interface. The backend can remain bound to 127.0.0.1. Override the URL with -Ptraveldna.apiBaseUrl=https://your-server or a user Gradle property. For a USB device, use http://127.0.0.1:8080 with adb reverse tcp:8080 tcp:8080. LAN cleartext HTTP is not enabled by the current policy.
+
+Only debug builds allow HTTP to 10.0.2.2, localhost, and 127.0.0.1. On Android 17/API 37+, allow the local network permission prompt; its permission is declared only in debug. A release build requires an explicit HTTPS URL, and has no debug HTTP or local-network exception. Sources: [emulator networking](https://developer.android.com/studio/run/emulator-networking), [local network permission](https://developer.android.com/privacy-and-security/local-network-permission).
+
+## Trips
+
+The app loads GET /api/trips at startup and on Refresh. New trip opens a form for a name and ISO start/end dates (YYYY-MM-DD), then sends POST /api/trips. Validation requires a name of at most 120 characters after trimming, real calendar dates, and a non-reversed range. Same-day and past trips are allowed. Saved trips use server-generated IDs, immediately appear in the list, and are loaded from PostgreSQL again after app restart.
+
+StateFlow tracks loading, saving, existing trips, and errors without a DI framework or extra architectural layers. Requests use timeouts and propagate cancellation. Failed loads preserve an existing list; failed saves retain input. Concurrent refresh/save and duplicate submissions are blocked. POST is not automatically retried; an ambiguous response asks the user to refresh before retrying. No offline persistence, authentication, trip editing/deleting, or navigation is implemented. Dates use text fields for this initial integration.
+
+## iOS
+
+Targets: iosArm64 and iosSimulatorArm64, minimum iOS 15.0. On an Apple Silicon Mac with Xcode 27.0 and JDK 21, open iosApp/iosApp.xcodeproj and select scheme iosApp. For a physical device configure your own Development Team and bundle identifier. Intel simulator support is not configured.
+
+The iOS entry point currently has no backend URL and displays sync as unavailable. iOS networking and the full Xcode build have not been verified. No signing certificates or production URL are committed. Android MVP development remains the priority.
+
+## Tests and verification
+
+```powershell
+.\gradlew.bat :androidApp:assembleDebug :composeApp:testAndroidHostTest :composeApp:compileCommonMainKotlinMetadata
+.\gradlew.bat :androidApp:processReleaseMainManifest
+```
+
+The 9 common tests executed as Android host tests verify date/name validation, JSON encoding/decoding, server error handling, retries with retained state, duplicate request prevention, and cancellation. The original checkout passed these commands on JDK 21. The release manifest was checked to exclude debug network settings.
+
+The debug APK was tested on a Pixel 8 API 37 emulator against the actual Java backend: load an empty list, create a trip through the form, and reload that trip after force-stopping/restarting the app. Only the exact temporary test trip was removed afterward. No development data was otherwise changed. Checks from this standalone checkout are recorded in the split summary.
+
+## Repository split
+
+This repository preserves the mobile subtree history from the original TravelDNA monorepo and includes the verified Android/backend integration. The original monorepo and checkout remain available as a fallback. Android and iOS intentionally remain in this one mobile repository because they share Kotlin/Compose code.
+
+Standalone checkout verification on December 15, 2026: assembleDebug, testAndroidHostTest, compileCommonMainKotlinMetadata, and processReleaseMainManifest all completed with BUILD SUCCESSFUL from this repository root; all 9 tests passed. GRADLE_USER_HOME was set only for the verification process to reuse the old checkout's ignored download cache. No project configuration depends on that cache path, and normal Gradle runs use the standard user cache. All transferred source files matched the original checkout by hash.
