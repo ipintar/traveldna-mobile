@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -27,9 +28,37 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-fun TripsScreen(apiBaseUrl: String, modifier: Modifier = Modifier) {
+fun TripsScreen(
+    apiBaseUrl: String,
+    modifier: Modifier = Modifier,
+    backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
+    listHeader: @Composable () -> Unit = {},
+) {
     val api = remember(apiBaseUrl) { TripsApi(apiBaseUrl) }
     val store = remember(api) { TripsState(api) }
+    var selectedTripId by rememberSaveable(apiBaseUrl) { mutableStateOf<String?>(null) }
+    var selectedDate by rememberSaveable(selectedTripId) { mutableStateOf<String?>(null) }
+    val listStateHolder = rememberSaveableStateHolder()
+    val onBack = { selectedTripId = null }
+
+    TripsEffects(api, store)
+    backHandler(selectedTripId != null, onBack)
+
+    val tripId = selectedTripId
+    if (tripId == null) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            listHeader()
+            listStateHolder.SaveableStateProvider("trips") {
+                TripsList(store, onOpenTrip = { selectedTripId = it }, modifier = Modifier.weight(1f))
+            }
+        }
+    } else {
+        TripDetailsScreen(api, tripId, selectedDate, { selectedDate = it }, onBack, modifier)
+    }
+}
+
+@Composable
+private fun TripsList(store: TripsState, onOpenTrip: (String) -> Unit, modifier: Modifier) {
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
     var showForm by rememberSaveable { mutableStateOf(false) }
@@ -39,8 +68,6 @@ fun TripsScreen(apiBaseUrl: String, modifier: Modifier = Modifier) {
     var attempted by rememberSaveable { mutableStateOf(false) }
     val errors = if (attempted) validateTripForm(name, startDate, endDate) else TripFormErrors()
     val busy = state.isLoading || state.isSaving
-
-    TripsEffects(api, store)
 
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
@@ -132,7 +159,7 @@ fun TripsScreen(apiBaseUrl: String, modifier: Modifier = Modifier) {
         // Avoid items(List): it triggered a Live Edit "Wrong offset" error in Android Studio Rabbit 3.
         items(count = state.trips.size, key = { index -> state.trips[index].id }) { index ->
             val trip = state.trips[index]
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(onClick = { onOpenTrip(trip.id) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(trip.name, style = MaterialTheme.typography.titleLarge)
                     Text("${trip.startDate} – ${trip.endDate}", color = MaterialTheme.colorScheme.onSurfaceVariant)

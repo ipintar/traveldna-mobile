@@ -28,6 +28,15 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
         return response.body()
     }
 
+    suspend fun getTrip(id: String): Trip {
+        val response = client.get("$tripsUrl/$id")
+        when (response.status.value) {
+            200 -> return response.body()
+            404 -> throw TripNotFoundException()
+            else -> throw TripApiException("Could not load this trip. Please try again.")
+        }
+    }
+
     suspend fun createTrip(request: CreateTripRequest): Trip {
         val response = client.post(tripsUrl) {
             contentType(ContentType.Application.Json)
@@ -44,6 +53,8 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
 }
 
 class TripApiException(message: String) : Exception(message)
+
+class TripNotFoundException : Exception("Trip not found")
 
 private fun HttpClientConfig<*>.configureTripsClient() {
     install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }

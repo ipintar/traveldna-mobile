@@ -49,7 +49,11 @@ Only debug builds allow HTTP to 10.0.2.2, localhost, and 127.0.0.1. On Android 1
 
 The app loads GET /api/trips at startup and on Refresh. New trip opens a form for a name and ISO start/end dates (YYYY-MM-DD), then sends POST /api/trips. Validation requires a name of at most 120 characters after trimming, real calendar dates, and a non-reversed range. Same-day and past trips are allowed. Saved trips use server-generated IDs, immediately appear in the list, and are loaded from PostgreSQL again after app restart.
 
-StateFlow tracks loading, saving, existing trips, and errors without a DI framework or extra architectural layers. Requests use timeouts and propagate cancellation. Failed loads preserve an existing list; failed saves retain input. Concurrent refresh/save and duplicate submissions are blocked. POST is not automatically retried; an ambiguous response asks the user to refresh before retrying. No offline persistence, authentication, trip editing/deleting, or navigation is implemented. Dates use text fields for this initial integration.
+StateFlow tracks loading, saving, existing trips, and errors without a DI framework or extra architectural layers. Requests use timeouts and propagate cancellation. Failed loads preserve an existing list; failed saves retain input. Concurrent refresh/save and duplicate submissions are blocked. POST is not automatically retried; an ambiguous response asks the user to refresh before retrying. No offline persistence, authentication, or trip editing/deleting is implemented. Dates use text fields for this initial integration.
+
+Tap a trip to load its current details through GET /api/trips/{id}. The screen shows its name, date range, inclusive duration, and a lazy day selector; selecting a date does not make another request. Calendar days are calculated by index without allocating a list or adding database rows. A saved selection outside an updated date range falls back to the first day. Date ranges too large for the selector produce a recoverable error rather than overflowing or allocating excessive memory.
+
+The two-screen flow retains the list, scroll position, and unfinished form while visiting details. The selected trip ID and date are saved across Android activity/process recreation; data is fetched again after recreation. Both the details Back button and Android system Back return to the list. Loading, not found, and retryable failure have distinct states; leaving details cancels pending requests. The shared flow owns the HTTP client until the flow is disposed. Destination photos, trip editing, activities, and timeline entries are deferred; the selected date displays an activity-planning placeholder without inactive action buttons.
 
 ## iOS
 
@@ -64,7 +68,7 @@ The iOS entry point currently has no backend URL and displays sync as unavailabl
 .\gradlew.bat :androidApp:processReleaseMainManifest
 ```
 
-The 9 common tests executed as Android host tests verify date/name validation, JSON encoding/decoding, server error handling, retries with retained state, duplicate request prevention, and cancellation. The original checkout passed these commands on JDK 21. The release manifest was checked to exclude debug network settings.
+The 20 common tests executed as Android host tests verify date/name validation, JSON encoding/decoding, server error handling, retries with retained state, duplicate request prevention, cancellation, single-trip retrieval, not-found handling, inclusive calendar days across year/leap-day boundaries, and saved date fallback. The release manifest was checked during initial setup to exclude debug network settings.
 
 The debug APK was tested on a Pixel 8 API 37 emulator against the actual Java backend: load an empty list, create a trip through the form, and reload that trip after force-stopping/restarting the app. Only the exact temporary test trip was removed afterward. No development data was otherwise changed. Checks from this standalone checkout are recorded in the split summary.
 

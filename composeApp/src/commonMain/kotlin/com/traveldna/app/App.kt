@@ -18,7 +18,10 @@ import androidx.compose.ui.unit.dp
 import com.traveldna.app.trip.TripsScreen
 
 @Composable
-fun App(apiBaseUrl: String? = null) {
+fun App(
+    apiBaseUrl: String? = null,
+    backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
+) {
     MaterialTheme(
         colorScheme = lightColorScheme(
             primary = Color(0xFF176B58),
@@ -27,6 +30,9 @@ fun App(apiBaseUrl: String? = null) {
             onBackground = Color(0xFF1B3029),
             onSurface = Color(0xFF1B3029),
             onSurfaceVariant = Color(0xFF52645C),
+            secondaryContainer = Color(0xFFDCEDE5),
+            onSecondaryContainer = Color(0xFF123F33),
+            surfaceContainerHighest = Color(0xFFEDEFEA),
         ),
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -34,27 +40,37 @@ fun App(apiBaseUrl: String? = null) {
                 modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "TravelDNA",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = "Plan smarter. Travel easier.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 if (apiBaseUrl == null) {
+                    AppHeading()
                     Text("My Trips", style = MaterialTheme.typography.headlineSmall)
                     Text("Trip sync is unavailable.")
                 } else {
-                    TripsScreen(apiBaseUrl, modifier = Modifier.weight(1f))
+                    TripsScreen(
+                        apiBaseUrl,
+                        modifier = Modifier.weight(1f),
+                        backHandler = backHandler,
+                        listHeader = { AppHeading() },
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AppHeading() {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "TravelDNA",
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = "Plan smarter. Travel easier.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

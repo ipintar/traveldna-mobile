@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.os.Build
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,7 +32,10 @@ class MainActivity : ComponentActivity() {
     private fun showApp(canConnect: Boolean) {
         setContent {
             if (canConnect) {
-                App(apiBaseUrl = BuildConfig.API_BASE_URL.takeIf { it.isNotBlank() })
+                App(
+                    apiBaseUrl = BuildConfig.API_BASE_URL.takeIf { it.isNotBlank() },
+                    backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
+                )
             } else {
                 LocalConnectionPermission { permissionLauncher.launch(localNetworkPermission) }
             }
