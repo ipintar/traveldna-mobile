@@ -53,7 +53,15 @@ StateFlow tracks loading, saving, existing trips, and errors without a DI framew
 
 Tap a trip to load its current details through GET /api/trips/{id}. The screen shows its name, date range, inclusive duration, and a lazy day selector; selecting a date does not make another request. Calendar days are calculated by index without allocating a list or adding database rows. A saved selection outside an updated date range falls back to the first day. Date ranges too large for the selector produce a recoverable error rather than overflowing or allocating excessive memory.
 
-The two-screen flow retains the list, scroll position, and unfinished form while visiting details. The selected trip ID and date are saved across Android activity/process recreation; data is fetched again after recreation. Both the details Back button and Android system Back return to the list. Loading, not found, and retryable failure have distinct states; leaving details cancels pending requests. The shared flow owns the HTTP client until the flow is disposed. Destination photos, trip editing, activities, and timeline entries are deferred; the selected date displays an activity-planning placeholder without inactive action buttons.
+The two-screen flow retains the list, scroll position, and unfinished form while visiting details. The selected trip ID and date are saved across Android activity/process recreation; data is fetched again after recreation. Both the details Back button and Android system Back return to the list. Loading, not found, and retryable failure have distinct states; leaving details cancels pending requests. The shared flow owns the HTTP client until the flow is disposed. Destination photos and trip editing remain deferred.
+
+### Activities and timeline
+
+The selected day loads GET /api/trips/{id}/activities with date, zero-based page, and size=50. Activities are displayed lazily in server time/UUID order with stable IDs, timeline markers, and notes. Load more appends a page and preserves existing rows on failure; Retry repeats the failed page. Refresh resets to the first page. Switching days cancels obsolete loads and uses a separate day-scoped state, preventing another day's response from replacing the current timeline.
+
+Add activity opens a form for a name (1–120 characters), required HH:mm local time (00:00–23:59), and optional notes (up to 1,000 characters). The form stays pinned to its selected day until Save or Cancel; draft fields survive activity recreation. Successful POST confirms the save and reloads the day's first page. A late-time entry may need Load more to become visible. There is no automatic save retry; a timeout or interrupted save retains input and asks the user to refresh/check before submitting again. Duplicate requests are blocked. Empty, loading, missing-trip and failure states remain distinct.
+
+Activity editing/deleting, duration, conflict detection, custom ordering, maps and offline storage are not implemented. Existing pinned versions and dependencies are unchanged.
 
 ## iOS
 
@@ -68,7 +76,7 @@ The iOS entry point currently has no backend URL and displays sync as unavailabl
 .\gradlew.bat :androidApp:processReleaseMainManifest
 ```
 
-The 20 common tests executed as Android host tests verify date/name validation, JSON encoding/decoding, server error handling, retries with retained state, duplicate request prevention, cancellation, single-trip retrieval, not-found handling, inclusive calendar days across year/leap-day boundaries, and saved date fallback. The release manifest was checked during initial setup to exclude debug network settings.
+The 32 common tests executed as Android host tests verify trip/activity validation, JSON encoding/decoding, server error handling, retries with retained state, duplicate request prevention, cancellation, single-trip retrieval, not-found handling, inclusive calendar days across year/leap-day boundaries, saved date fallback, activity pagination, day isolation, and ambiguous/confirmed save outcomes. The release manifest was checked during initial setup to exclude debug network settings.
 
 The debug APK was tested on a Pixel 8 API 37 emulator against the actual Java backend: load an empty list, create a trip through the form, and reload that trip after force-stopping/restarting the app. Only the exact temporary test trip was removed afterward. No development data was otherwise changed. Checks from this standalone checkout are recorded in the split summary.
 

@@ -8,6 +8,7 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.post
+import io.ktor.client.request.parameter
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
@@ -50,11 +51,39 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
     }
 
     fun close() = client.close()
+
+    suspend fun getActivities(tripId: String, date: String, page: Int = 0): ActivityPage {
+        val response = client.get("$tripsUrl/$tripId/activities") {
+            parameter("date", date)
+            parameter("page", page)
+            parameter("size", 50)
+        }
+        when (response.status.value) {
+            200 -> return response.body()
+            404 -> throw TripNotFoundException()
+            else -> throw TripApiException("Could not load activities. Please try again.")
+        }
+    }
+
+    suspend fun createActivity(tripId: String, request: CreateActivityRequest): TripActivity {
+        val response = client.post("$tripsUrl/$tripId/activities") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        when (response.status.value) {
+            201 -> return response.body()
+            400 -> throw ActivityValidationException()
+            404 -> throw TripNotFoundException()
+            else -> throw TripApiException("Could not confirm the save. Refresh and check the timeline before submitting again.")
+        }
+    }
 }
 
 class TripApiException(message: String) : Exception(message)
 
 class TripNotFoundException : Exception("Trip not found")
+
+class ActivityValidationException : Exception("Check the activity name, time and notes, then try again.")
 
 private fun HttpClientConfig<*>.configureTripsClient() {
     install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
