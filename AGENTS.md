@@ -23,6 +23,10 @@ Do not introduce microservices, Kubernetes, event sourcing, CQRS, complex DDD, u
 
 Use English for class, method, variable, and package names, UI text, code comments, documentation, agent instructions, and other repository prose. Prefer self-explanatory code; comments should explain only non-obvious decisions. Do not duplicate business logic. Centralize configuration and versions; do not embed local paths or environment-specific values in source code.
 
+## Scalability and resource efficiency
+
+Write code that can support a growing number of users while keeping infrastructure costs and maintenance low. For each feature, consider its impact on database access, API response sizes, network traffic, memory use, and concurrent requests. Use pagination for potentially large collections, avoid N+1 queries and unnecessary repeated requests, and add database indexes when justified by actual access patterns. Keep backend services stateless where practical and enforce data integrity under concurrent operations. In the mobile app, keep expensive work off the UI thread and avoid loading or retaining unbounded data. Apply these principles where relevant to the requested feature; do not introduce speculative infrastructure, caching, or architectural complexity without a concrete need.
+
 ## Versions
 
 Check current official sources before selecting or changing versions. Choose the latest stable, mutually compatible Kotlin and Compose versions, and check the Gradle/AGP/JDK/Xcode compatibility matrix. The mobile Gradle JDK may differ from the backend JDK. Compatibility and stability take priority over using the absolute latest version of every component.
