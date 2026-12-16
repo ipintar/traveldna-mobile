@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
@@ -15,8 +14,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,8 +40,7 @@ fun TripsScreen(apiBaseUrl: String, modifier: Modifier = Modifier) {
     val errors = if (attempted) validateTripForm(name, startDate, endDate) else TripFormErrors()
     val busy = state.isLoading || state.isSaving
 
-    DisposableEffect(api) { onDispose { api.close() } }
-    LaunchedEffect(store) { store.refresh() }
+    TripsEffects(api, store)
 
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
@@ -133,7 +129,9 @@ fun TripsScreen(apiBaseUrl: String, modifier: Modifier = Modifier) {
                 }
             }
         }
-        items(state.trips, key = Trip::id) { trip ->
+        // Avoid items(List): it triggered a Live Edit "Wrong offset" error in Android Studio Rabbit 3.
+        items(count = state.trips.size, key = { index -> state.trips[index].id }) { index ->
+            val trip = state.trips[index]
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(trip.name, style = MaterialTheme.typography.titleLarge)
