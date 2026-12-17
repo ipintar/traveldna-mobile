@@ -24,6 +24,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -37,10 +38,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ActivityEditorSheet(
+    api: TripsApi,
     editingId: String?,
     initialActivity: TripActivity?,
     days: TripDays,
@@ -49,13 +54,17 @@ internal fun ActivityEditorSheet(
     pendingSave: Boolean,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String) -> Unit,
+    onSave: (String, String, String, String, ActivityLocation?) -> Unit,
 ) {
     var name by rememberSaveable(editingId) { mutableStateOf(initialActivity?.name.orEmpty()) }
     var startTime by rememberSaveable(editingId) { mutableStateOf(initialActivity?.startTime.orEmpty()) }
     var notes by rememberSaveable(editingId) { mutableStateOf(initialActivity?.notes.orEmpty()) }
     var attempted by rememberSaveable(editingId) { mutableStateOf(false) }
     var activityDate by rememberSaveable(editingId) { mutableStateOf(initialActivity?.date ?: sourceDate) }
+    var locationJson by rememberSaveable(editingId) { mutableStateOf(Json.encodeToString(initialActivity?.location)) }
+    var locationQuery by rememberSaveable(editingId) { mutableStateOf("") }
+    val location = remember(locationJson) { Json.decodeFromString<ActivityLocation?>(locationJson) }
+    val validLocation = validActivityLocation(location) && (location != null || locationQuery.isBlank())
     val selectedDay = days.selectionOrFirst(activityDate)
     val validDate = selectedDay.toString() == activityDate
     val errors = if (attempted) validateActivityForm(name, startTime, notes) else ActivityFormErrors()
@@ -113,10 +122,13 @@ internal fun ActivityEditorSheet(
                 shape = RoundedCornerShape(12.dp), isError = errors.notes != null,
                 supportingText = if (errors.notes != null) { { Text(errors.notes) } } else null,
             )
+            PlaceLocationField(api, location, locationQuery, enabled = !busy,
+                onQueryChange = { locationQuery = it }, onSelect = { locationJson = Json.encodeToString(it) })
             state.saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             state.reviewedActivity?.let { saved ->
                 Text("Currently saved: ${saved.name} · ${saved.date} at ${saved.startTime}",
                     style = MaterialTheme.typography.bodyMedium)
+                saved.location?.let { Text("Saved location: ${it.name}, ${it.address}", style = MaterialTheme.typography.bodySmall) }
                 Text("Saved notes: ${saved.notes ?: "None"}", style = MaterialTheme.typography.bodySmall)
                 Text("Your entries above have been kept. Review them before saving again.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -129,9 +141,9 @@ internal fun ActivityEditorSheet(
                 }
             }
             if (state.isSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Button(enabled = !busy && !needsReview && !state.reviewedActivityMissing && state.hasLoaded && !state.notFound && validDate, onClick = {
+            Button(enabled = !busy && !needsReview && !state.reviewedActivityMissing && state.hasLoaded && !state.notFound && validDate && validLocation, onClick = {
                 attempted = true
-                if (validDate && validateActivityForm(name, startTime, notes).isValid) onSave(name, startTime, notes, activityDate)
+                if (validLocation && validDate && validateActivityForm(name, startTime, notes).isValid) onSave(name, startTime, notes, activityDate, location)
             }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Text(if (state.isSaving) "Saving…" else if (editingId == null) "Add activity" else "Save changes",
                     modifier = Modifier.padding(vertical = 6.dp))

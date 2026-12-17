@@ -82,7 +82,7 @@ internal fun TripActivitiesScreen(
 
     if (showForm && !state.notFound) {
         ActivityEditorSheet(
-            editingId = editingId,
+            api = api, editingId = editingId,
             initialActivity = state.items.find { it.id == editingId },
             days = days, sourceDate = date,
             state = state, pendingSave = pendingSave,
@@ -98,11 +98,11 @@ internal fun TripActivitiesScreen(
                 showForm = false
                 if (!pendingSave && !state.needsSaveReview) editingId = null
             } },
-            onSave = { name, time, notes, targetDate ->
+            onSave = { name, time, notes, targetDate, location ->
                 pendingSave = true
                 scope.launch {
-                    val saved = editingId?.let { store.update(it, name, time, notes, targetDate) }
-                        ?: store.create(name, time, notes)
+                    val saved = editingId?.let { store.update(it, name, time, notes, targetDate, location) }
+                        ?: store.create(name, time, notes, location)
                     pendingSave = false
                     if (saved) {
                         showForm = false; editingId = null
@@ -247,6 +247,11 @@ private fun TimelineActivity(
             Row(Modifier.padding(start = 16.dp, top = 4.dp, end = 2.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(activity.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    activity.location?.let { location ->
+                        Text(location.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(location.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        PlaceAttribution()
+                    }
                     activity.notes?.let { Text(it, style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }

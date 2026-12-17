@@ -75,6 +75,19 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
         }
     }
 
+    suspend fun searchPlaces(query: String): List<ActivityLocation> {
+        val response = client.get("${tripsUrl.removeSuffix("/trips")}/places/search") {
+            parameter("query", query)
+        }
+        when (response.status.value) {
+            200 -> return response.body()
+            429 -> throw TripApiException("Too many place searches. Please wait and try again.")
+            503 -> throw TripApiException("Place search is currently unavailable. You can save the activity without a location.")
+            504 -> throw TripApiException("Place search timed out. Please try again.")
+            else -> throw TripApiException("Could not search places. Please try again.")
+        }
+    }
+
     fun close() = client.close()
 
     suspend fun getActivities(tripId: String, date: String, page: Int = 0): ActivityPage {

@@ -55,7 +55,7 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
         mutableState.update { it.copy(isLoading = true, error = null, failedPage = null) }
         try {
             val response = api.getActivities(tripId, date, page)
-            require(response.page == page && response.items.all { it.date == date })
+            require(response.page == page && response.items.all { it.date == date && validActivityLocation(it.location) })
             mutableState.update {
                 it.copy(
                     items = (if (page == 0) response.items else it.items + response.items).distinctBy(TripActivity::id),
@@ -76,20 +76,20 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
         }
     }
 
-    suspend fun create(name: String, startTime: String, notes: String): Boolean {
-        if (!validateActivityForm(name, startTime, notes).isValid) return false
+    suspend fun create(name: String, startTime: String, notes: String, location: ActivityLocation? = null): Boolean {
+        if (!validateActivityForm(name, startTime, notes).isValid || !validActivityLocation(location)) return false
         return mutate("Activity saved.") {
-            api.createActivity(tripId, request(name, startTime, notes))
+            api.createActivity(tripId, request(name, startTime, notes, location))
         }
     }
 
-    suspend fun update(id: String, name: String, startTime: String, notes: String, targetDate: String = date): Boolean {
-        if (!validateActivityForm(name, startTime, notes).isValid) return false
+    suspend fun update(id: String, name: String, startTime: String, notes: String, targetDate: String = date, location: ActivityLocation? = null): Boolean {
+        if (!validateActivityForm(name, startTime, notes).isValid || !validActivityLocation(location)) return false
         if (runCatching { LocalDate.parse(targetDate).toString() }.getOrNull() != targetDate) return false
         return mutate(if (targetDate == date) "Activity updated." else "Activity moved.", refreshAfter = targetDate == date,
             updateId = id) {
-            val updated = api.updateActivity(tripId, id, request(name, startTime, notes).copy(date = targetDate))
-            require(updated.id == id && updated.date == targetDate)
+            val updated = api.updateActivity(tripId, id, request(name, startTime, notes, location).copy(date = targetDate))
+            require(updated.id == id && updated.date == targetDate && validActivityLocation(updated.location))
             mutableState.update { current ->
                 if (targetDate == date) current.copy(items = current.items.map { if (it.id == id) updated else it }
                     .sortedWith(compareBy(TripActivity::startTime, TripActivity::id)))
@@ -105,7 +105,7 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
         mutableState.update { it.copy(isLoading = true, saveError = null, reviewedActivity = null, reviewedActivityMissing = false) }
         try {
             val activity = api.getActivity(tripId, id)
-            require(activity.id == id)
+            require(activity.id == id && validActivityLocation(activity.location))
             LocalDate.parse(activity.date)
             pendingUpdateId = null
             mutableState.update { it.copy(needsSaveReview = false, reviewedActivity = activity) }
@@ -132,8 +132,8 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
         mutableState.update { current -> current.copy(items = current.items.filterNot { it.id == id }) }
     }
 
-    private fun request(name: String, startTime: String, notes: String) =
-        CreateActivityRequest(date, name.trim(), startTime.trim(), notes.trim().ifBlank { null })
+    private fun request(name: String, startTime: String, notes: String, location: ActivityLocation?) =
+        CreateActivityRequest(date, name.trim(), startTime.trim(), notes.trim().ifBlank { null }, location)
 
     private suspend fun mutate(message: String, refreshAfter: Boolean = true, updateId: String? = null,
         action: suspend () -> Unit): Boolean {

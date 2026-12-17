@@ -3,15 +3,15 @@ package com.traveldna.app.trip
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class TripActivity(val id: String, val date: String, val name: String, val startTime: String, val notes: String? = null)
+data class TripActivity(val id: String, val date: String, val name: String, val startTime: String, val notes: String? = null, val location: ActivityLocation? = null)
 
 @Serializable
-data class CreateActivityRequest(val date: String, val name: String, val startTime: String, val notes: String? = null)
+data class CreateActivityRequest(val date: String, val name: String, val startTime: String, val notes: String? = null, val location: ActivityLocation? = null)
 
 @Serializable
 data class ActivityPage(val items: List<TripActivity>, val page: Int, val size: Int, val hasNext: Boolean)
 
-data class ActivityFormErrors(val name: String? = null, val startTime: String? = null, val notes: String? = null) {
+data class ActivityFormErrors(val name: String? = null, val startTime: String? = null, val notes: String? = null, val location: ActivityLocation? = null) {
     val isValid: Boolean get() = name == null && startTime == null && notes == null
 }
 
@@ -22,3 +22,14 @@ fun validateActivityForm(name: String, startTime: String, notes: String): Activi
 )
 
 private val activityTimePattern = Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")
+
+@Serializable
+data class ActivityLocation(val placeId: String, val name: String, val address: String, val latitude: Double, val longitude: Double)
+
+fun validActivityLocation(location: ActivityLocation?): Boolean = location == null || (
+    location.placeId.isNotBlank() && location.placeId.length <= 1024 &&
+    location.name.isNotBlank() && location.name.length <= 200 &&
+    location.address.isNotBlank() && location.address.length <= 500 &&
+    location.latitude.isFinite() && location.latitude in -90.0..90.0 &&
+    location.longitude.isFinite() && location.longitude in -180.0..180.0
+)
