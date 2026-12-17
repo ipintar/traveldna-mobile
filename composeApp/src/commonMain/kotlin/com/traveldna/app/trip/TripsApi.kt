@@ -158,7 +158,7 @@ class TripDateConflictException : Exception("Some activities fall outside these 
 
 class ActivityNotFoundException : Exception("Activity no longer exists. Refresh the timeline.")
 
-class ActivityValidationException : Exception("Check the activity name, time and notes, then try again.")
+class ActivityValidationException : Exception("Check the activity name, time, duration, category and notes, then try again.")
 
 private fun HttpClientConfig<*>.configureTripsClient() {
     install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }

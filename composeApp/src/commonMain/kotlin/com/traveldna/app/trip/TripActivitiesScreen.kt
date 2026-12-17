@@ -28,6 +28,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -99,11 +100,11 @@ internal fun TripActivitiesScreen(
                 showForm = false
                 if (!pendingSave && !state.needsSaveReview) editingId = null
             } },
-            onSave = { name, time, notes, targetDate, location ->
+            onSave = { name, time, notes, targetDate, location, duration, category ->
                 pendingSave = true
                 scope.launch {
-                    val saved = editingId?.let { store.update(it, name, time, notes, targetDate, location) }
-                        ?: store.create(name, time, notes, location)
+                    val saved = editingId?.let { store.update(it, name, time, notes, targetDate, location, duration, category) }
+                        ?: store.create(name, time, notes, location, duration, category)
                     pendingSave = false
                     if (saved) {
                         showForm = false; editingId = null
@@ -236,8 +237,13 @@ private fun TimelineActivity(
     val uriHandler = LocalUriHandler.current
     var mapOpenFailed by remember(activity.id, activity.location) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(activity.startTime, Modifier.width(48.dp).padding(top = 20.dp),
-            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Column(Modifier.width(52.dp).padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(activity.startTime, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            activityEndTime(activity.startTime, activity.durationMinutes)?.let { end ->
+                Text("–${end.time}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (end.nextDay) Text("+1 day", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Canvas(Modifier.width(10.dp).fillMaxHeight()) {
             val marker = Offset(size.width / 2, 27.dp.toPx())
             if (hasNext) drawLine(color.copy(alpha = 0.35f), marker,
@@ -251,6 +257,14 @@ private fun TimelineActivity(
             Row(Modifier.padding(start = 16.dp, top = 4.dp, end = 2.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(activity.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    activity.category?.let { category ->
+                        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(6.dp)) {
+                            Text(category.label, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        }
+                    }
+                    activity.durationMinutes?.let { Text(activityDurationLabel(it), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     activity.location?.let { location ->
                         Text(location.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                         Text(location.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

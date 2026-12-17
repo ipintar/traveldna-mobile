@@ -2,6 +2,7 @@ package com.traveldna.app.trip
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -11,6 +12,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -54,11 +58,15 @@ internal fun ActivityEditorSheet(
     pendingSave: Boolean,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, ActivityLocation?) -> Unit,
+    onSave: (String, String, String, String, ActivityLocation?, Int?, ActivityCategory?) -> Unit,
 ) {
     var name by rememberSaveable(editingId) { mutableStateOf(initialActivity?.name.orEmpty()) }
     var startTime by rememberSaveable(editingId) { mutableStateOf(initialActivity?.startTime.orEmpty()) }
     var notes by rememberSaveable(editingId) { mutableStateOf(initialActivity?.notes.orEmpty()) }
+    var duration by rememberSaveable(editingId) { mutableStateOf(initialActivity?.durationMinutes?.toString().orEmpty()) }
+    var categoryName by rememberSaveable(editingId) { mutableStateOf(initialActivity?.category?.name.orEmpty()) }
+    var categoryMenuOpen by remember { mutableStateOf(false) }
+    val category = ActivityCategory.entries.firstOrNull { it.name == categoryName }
     var attempted by rememberSaveable(editingId) { mutableStateOf(false) }
     var activityDate by rememberSaveable(editingId) { mutableStateOf(initialActivity?.date ?: sourceDate) }
     var locationJson by rememberSaveable(editingId) { mutableStateOf(Json.encodeToString(initialActivity?.location)) }
@@ -67,7 +75,7 @@ internal fun ActivityEditorSheet(
     val validLocation = validActivityLocation(location) && (location != null || locationQuery.isBlank())
     val selectedDay = days.selectionOrFirst(activityDate)
     val validDate = selectedDay.toString() == activityDate
-    val errors = if (attempted) validateActivityForm(name, startTime, notes) else ActivityFormErrors()
+    val errors = if (attempted) validateActivityForm(name, startTime, notes, duration) else ActivityFormErrors()
     val busy = state.isLoading || state.isSaving
     val needsReview = pendingSave || state.needsSaveReview
     val saving by rememberUpdatedState(state.isSaving)
@@ -117,6 +125,31 @@ internal fun ActivityEditorSheet(
                 isError = errors.startTime != null, supportingText = { Text(errors.startTime ?: "HH:mm, for example 09:00") },
             )
             OutlinedTextField(
+                value = duration, onValueChange = { duration = it }, label = { Text("Duration in minutes (optional)") },
+                placeholder = { Text("90") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                enabled = !state.isSaving, shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                isError = errors.durationMinutes != null,
+                supportingText = {
+                    val end = activityEndTime(startTime.trim(), duration.trim().toIntOrNull())
+                    Text(errors.durationMinutes ?: if (end != null) "Ends at ${end.time}${if (end.nextDay) " (+1 day)" else ""}"
+                        else "Leave empty, or enter 1 to 1440 minutes.")
+                },
+            )
+            Box(Modifier.fillMaxWidth()) {
+                OutlinedButton(enabled = !busy, onClick = { categoryMenuOpen = true }, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)) {
+                    Text(category?.label ?: "Category (optional)", modifier = Modifier.weight(1f))
+                    Text("▾")
+                }
+                DropdownMenu(expanded = categoryMenuOpen && !busy, onDismissRequest = { categoryMenuOpen = false }) {
+                    DropdownMenuItem(text = { Text("No category") }, onClick = { categoryName = ""; categoryMenuOpen = false })
+                    for (option in ActivityCategory.entries) {
+                        DropdownMenuItem(text = { Text(option.label) }, onClick = { categoryName = option.name; categoryMenuOpen = false })
+                    }
+                }
+            }
+            OutlinedTextField(
                 value = notes, onValueChange = { notes = it }, label = { Text("Notes (optional)") },
                 modifier = Modifier.fillMaxWidth(), enabled = !state.isSaving, minLines = 3, maxLines = 5,
                 shape = RoundedCornerShape(12.dp), isError = errors.notes != null,
@@ -128,6 +161,8 @@ internal fun ActivityEditorSheet(
             state.reviewedActivity?.let { saved ->
                 Text("Currently saved: ${saved.name} · ${saved.date} at ${saved.startTime}",
                     style = MaterialTheme.typography.bodyMedium)
+                Text("Saved duration: ${saved.durationMinutes?.let(::activityDurationLabel) ?: "None"} · Category: ${saved.category?.label ?: "None"}",
+                    style = MaterialTheme.typography.bodySmall)
                 saved.location?.let { Text("Saved location: ${it.name}, ${it.address}", style = MaterialTheme.typography.bodySmall) }
                 Text("Saved notes: ${saved.notes ?: "None"}", style = MaterialTheme.typography.bodySmall)
                 Text("Your entries above have been kept. Review them before saving again.",
@@ -143,7 +178,8 @@ internal fun ActivityEditorSheet(
             if (state.isSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
             Button(enabled = !busy && !needsReview && !state.reviewedActivityMissing && state.hasLoaded && !state.notFound && validDate && validLocation, onClick = {
                 attempted = true
-                if (validLocation && validDate && validateActivityForm(name, startTime, notes).isValid) onSave(name, startTime, notes, activityDate, location)
+                if (validLocation && validDate && validateActivityForm(name, startTime, notes, duration).isValid)
+                    onSave(name, startTime, notes, activityDate, location, duration.trim().toIntOrNull(), category)
             }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Text(if (state.isSaving) "Saving…" else if (editingId == null) "Add activity" else "Save changes",
                     modifier = Modifier.padding(vertical = 6.dp))
