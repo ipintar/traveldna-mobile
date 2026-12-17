@@ -23,9 +23,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +55,7 @@ import kotlinx.serialization.decodeFromString
 @Composable
 internal fun ActivityEditorSheet(
     api: TripsApi,
+    tripId: String,
     editingId: String?,
     initialActivity: TripActivity?,
     days: TripDays,
@@ -79,6 +85,15 @@ internal fun ActivityEditorSheet(
     val busy = state.isLoading || state.isSaving
     val needsReview = pendingSave || state.needsSaveReview
     val saving by rememberUpdatedState(state.isSaving)
+    val scope = rememberCoroutineScope()
+    val overlapStore = remember(api, scope, tripId) { ActivityOverlapState(api, tripId, scope) }
+    val overlaps by overlapStore.state.collectAsState()
+    val parsedDuration = parseActivityDuration(duration)
+    val overlapRequest = if (validDate && activityEndTime(startTime.trim(), parsedDuration) != null)
+        ActivityOverlapRequest(activityDate, startTime.trim(), parsedDuration, editingId) else null
+    val currentOverlaps = overlaps.takeIf { it.request == overlapRequest }
+    val overlapReady = overlapRequest == null || currentOverlaps?.let { it.checked || it.error != null } == true
+    LaunchedEffect(overlapRequest, overlapStore) { overlapStore.check(overlapRequest) }
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
@@ -149,6 +164,30 @@ internal fun ActivityEditorSheet(
                     }
                 }
             }
+            if (overlapRequest != null) {
+                if (currentOverlaps == null || currentOverlaps.isLoading) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("Checking for overlaps…", style = MaterialTheme.typography.bodySmall)
+                }
+                currentOverlaps?.error?.let { message ->
+                    Text(message, style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !busy, onClick = { overlapStore.check(overlapRequest) }) { Text("Retry overlap check") }
+                }
+                if (currentOverlaps != null && currentOverlaps.items.isNotEmpty()) {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Overlaps with other activities", style = MaterialTheme.typography.titleSmall)
+                            for (item in currentOverlaps.items) {
+                                val end = activityEndTime(item.startTime, item.durationMinutes)!!
+                                Text("${item.name} · ${item.date} · ${item.startTime}–${end.time}${if (end.nextDay) " (+1 day)" else ""}",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (currentOverlaps.hasMore) Text("More activities overlap with this time.", style = MaterialTheme.typography.bodySmall)
+                            Text("You can change the time or save anyway.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
             OutlinedTextField(
                 value = notes, onValueChange = { notes = it }, label = { Text("Notes (optional)") },
                 modifier = Modifier.fillMaxWidth(), enabled = !state.isSaving, minLines = 3, maxLines = 5,
@@ -176,12 +215,14 @@ internal fun ActivityEditorSheet(
                 }
             }
             if (state.isSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Button(enabled = !busy && !needsReview && !state.reviewedActivityMissing && state.hasLoaded && !state.notFound && validDate && validLocation, onClick = {
+            Button(enabled = !busy && !needsReview && !state.reviewedActivityMissing && state.hasLoaded && !state.notFound && validDate && validLocation && overlapReady, onClick = {
                 attempted = true
                 if (validLocation && validDate && validateActivityForm(name, startTime, notes, duration).isValid)
-                    onSave(name, startTime, notes, activityDate, location, duration.trim().toIntOrNull(), category)
+                    onSave(name, startTime, notes, activityDate, location, parsedDuration, category)
             }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                Text(if (state.isSaving) "Saving…" else if (editingId == null) "Add activity" else "Save changes",
+                Text(if (state.isSaving) "Saving…" else if (currentOverlaps?.error != null) "Save without checking"
+                    else if (!currentOverlaps?.items.isNullOrEmpty()) "Save anyway"
+                    else if (editingId == null) "Add activity" else "Save changes",
                     modifier = Modifier.padding(vertical = 6.dp))
             }
             TextButton(enabled = !state.isSaving, onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }

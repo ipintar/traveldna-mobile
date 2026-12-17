@@ -84,7 +84,7 @@ internal fun TripActivitiesScreen(
 
     if (showForm && !state.notFound) {
         ActivityEditorSheet(
-            api = api, editingId = editingId,
+            api = api, tripId = trip.id, editingId = editingId,
             initialActivity = state.items.find { it.id == editingId },
             days = days, sourceDate = date,
             state = state, pendingSave = pendingSave,

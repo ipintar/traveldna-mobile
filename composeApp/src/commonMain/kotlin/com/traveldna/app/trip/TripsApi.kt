@@ -125,6 +125,15 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
         }
     }
 
+    suspend fun checkActivityOverlaps(tripId: String, request: ActivityOverlapRequest): ActivityOverlaps {
+        val response = client.post("$tripsUrl/$tripId/activities/overlaps") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        if (response.status.value != 200) throw TripApiException("Could not check overlaps.")
+        return response.body()
+    }
+
     suspend fun deleteActivity(tripId: String, activityId: String) {
         val response = client.delete("$tripsUrl/$tripId/activities/$activityId")
         when (response.status.value) {

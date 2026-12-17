@@ -28,9 +28,12 @@ fun validateActivityForm(name: String, startTime: String, notes: String, duratio
     name = if (name.trim().length !in 1..120) "Enter a name of up to 120 characters." else null,
     startTime = if (!activityTimePattern.matches(startTime.trim())) "Use HH:mm, from 00:00 to 23:59." else null,
     notes = if (notes.trim().length > 1000) "Use up to 1,000 characters." else null,
-    durationMinutes = if (durationMinutes.isBlank() || durationMinutes.trim().all { it in '0'..'9' }
-        && durationMinutes.trim().toIntOrNull() in 1..1440) null else "Enter 1 to 1440 whole minutes, or leave empty.",
+    durationMinutes = if (durationMinutes.isBlank() || parseActivityDuration(durationMinutes) != null)
+        null else "Enter 1 to 1440 whole minutes, or leave empty.",
 )
+
+fun parseActivityDuration(value: String): Int? = value.trim().takeIf { it.all { char -> char in '0'..'9' } }
+    ?.toIntOrNull()?.takeIf { it in 1..1440 }
 
 fun validActivityDuration(durationMinutes: Int?): Boolean = durationMinutes == null || durationMinutes in 1..1440
 
