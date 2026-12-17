@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.datetime.LocalDate
 
 data class ActivitiesUiState(
     val items: List<TripActivity> = emptyList(),
@@ -19,12 +20,20 @@ data class ActivitiesUiState(
     val saveError: String? = null,
     val needsSaveReview: Boolean = false,
     val message: String? = null,
+    val reviewedActivity: TripActivity? = null,
+    val reviewedActivityMissing: Boolean = false,
 )
 
 class ActivitiesState(private val api: TripsApi, private val tripId: String, private val date: String) {
     private val mutableState = MutableStateFlow(ActivitiesUiState())
     private val operation = Mutex()
+    private var pendingUpdateId: String? = null
     val state = mutableState.asStateFlow()
+
+    fun clearReview() {
+        mutableState.update { if (it.needsSaveReview) it else it.copy(reviewedActivity = null,
+            reviewedActivityMissing = false, saveError = null) }
+    }
 
     suspend fun refresh() {
         if (!operation.tryLock()) return
@@ -51,8 +60,8 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
                 it.copy(
                     items = (if (page == 0) response.items else it.items + response.items).distinctBy(TripActivity::id),
                     page = response.page, hasNext = response.hasNext, hasLoaded = true, notFound = false,
-                    needsSaveReview = if (page == 0) false else it.needsSaveReview,
-                    saveError = if (page == 0) null else it.saveError,
+                    needsSaveReview = if (page == 0 && pendingUpdateId == null) false else it.needsSaveReview,
+                    saveError = if (page == 0 && pendingUpdateId == null) null else it.saveError,
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -74,15 +83,48 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
         }
     }
 
-    suspend fun update(id: String, name: String, startTime: String, notes: String): Boolean {
+    suspend fun update(id: String, name: String, startTime: String, notes: String, targetDate: String = date): Boolean {
         if (!validateActivityForm(name, startTime, notes).isValid) return false
-        return mutate("Activity updated.") {
-            val updated = api.updateActivity(tripId, id, request(name, startTime, notes))
+        if (runCatching { LocalDate.parse(targetDate).toString() }.getOrNull() != targetDate) return false
+        return mutate(if (targetDate == date) "Activity updated." else "Activity moved.", refreshAfter = targetDate == date,
+            updateId = id) {
+            val updated = api.updateActivity(tripId, id, request(name, startTime, notes).copy(date = targetDate))
+            require(updated.id == id && updated.date == targetDate)
             mutableState.update { current ->
-                current.copy(items = current.items.map { if (it.id == id) updated else it }
+                if (targetDate == date) current.copy(items = current.items.map { if (it.id == id) updated else it }
                     .sortedWith(compareBy(TripActivity::startTime, TripActivity::id)))
+                else current.copy(items = current.items.filterNot { it.id == id }, hasLoaded = false,
+                    page = -1, hasNext = false, error = null, failedPage = null)
             }
         }
+    }
+
+    suspend fun reviewActivity(id: String): TripActivity? {
+        if (pendingUpdateId != null && pendingUpdateId != id) return null
+        if (!operation.tryLock()) return null
+        mutableState.update { it.copy(isLoading = true, saveError = null, reviewedActivity = null, reviewedActivityMissing = false) }
+        try {
+            val activity = api.getActivity(tripId, id)
+            require(activity.id == id)
+            LocalDate.parse(activity.date)
+            pendingUpdateId = null
+            mutableState.update { it.copy(needsSaveReview = false, reviewedActivity = activity) }
+            return activity
+        } catch (cancelled: CancellationException) {
+            mutableState.update { it.copy(needsSaveReview = true) }
+            throw cancelled
+        } catch (_: ActivityNotFoundException) {
+            pendingUpdateId = null
+            mutableState.update { it.copy(needsSaveReview = false, reviewedActivityMissing = true,
+                saveError = "Activity no longer exists. Close the form and refresh the timeline.") }
+        } catch (_: Exception) {
+            mutableState.update { it.copy(needsSaveReview = true,
+                saveError = "Could not check the saved activity. Check your connection and try again.") }
+        } finally {
+            mutableState.update { it.copy(isLoading = false) }
+            operation.unlock()
+        }
+        return null
     }
 
     suspend fun delete(id: String): Boolean = mutate("Activity deleted.") {
@@ -93,16 +135,20 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
     private fun request(name: String, startTime: String, notes: String) =
         CreateActivityRequest(date, name.trim(), startTime.trim(), notes.trim().ifBlank { null })
 
-    private suspend fun mutate(message: String, action: suspend () -> Unit): Boolean {
+    private suspend fun mutate(message: String, refreshAfter: Boolean = true, updateId: String? = null,
+        action: suspend () -> Unit): Boolean {
         if (!state.value.hasLoaded || state.value.notFound || state.value.needsSaveReview
             || !operation.tryLock()) return false
-        mutableState.update { it.copy(isSaving = true, saveError = null, message = null) }
+        mutableState.update { it.copy(isSaving = true, saveError = null, message = null,
+            reviewedActivity = null, reviewedActivityMissing = false) }
         try {
             action()
+            pendingUpdateId = null
             mutableState.update { it.copy(message = message) }
-            fetchPage(0)
+            if (refreshAfter) fetchPage(0)
             return true
         } catch (cancelled: CancellationException) {
+            pendingUpdateId = updateId
             mutableState.update { it.copy(
                 saveError = "The change was interrupted. Refresh and check the timeline before submitting again.",
                 needsSaveReview = true,
@@ -116,6 +162,7 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
         } catch (error: ActivityValidationException) {
             mutableState.update { it.copy(saveError = error.message) }
         } catch (_: Exception) {
+            pendingUpdateId = updateId
             mutableState.update { it.copy(
                 saveError = "Could not confirm the change. Refresh and check the timeline before submitting again.",
                 needsSaveReview = true,

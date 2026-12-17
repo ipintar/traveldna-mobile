@@ -69,8 +69,13 @@ internal fun TripActivitiesScreen(
     val canChange = state.hasLoaded && !busy && !pendingSave && !state.needsSaveReview && !state.notFound
     val refresh: () -> Unit = {
         scope.launch {
+            val id = editingId
+            if ((pendingSave || store.state.value.needsSaveReview) && id != null) {
+                store.reviewActivity(id)
+                if (store.state.value.needsSaveReview) return@launch
+            }
             store.refresh()
-            if (store.state.value.hasLoaded && store.state.value.error == null) pendingSave = false
+            if (store.state.value.hasLoaded && store.state.value.error == null && !store.state.value.needsSaveReview) pendingSave = false
         }
     }
     ActivitiesEffect(store)
@@ -79,16 +84,30 @@ internal fun TripActivitiesScreen(
         ActivityEditorSheet(
             editingId = editingId,
             initialActivity = state.items.find { it.id == editingId },
-            dateLabel = displayDate(days.selectionOrFirst(date)),
-            state = state, pendingSave = pendingSave, onRefresh = refresh,
-            onDismiss = { if (!state.isSaving) { showForm = false; editingId = null } },
-            onSave = { name, time, notes ->
+            days = days, sourceDate = date,
+            state = state, pendingSave = pendingSave,
+            onRefresh = {
+                val id = editingId
+                if (id == null) refresh()
+                else scope.launch {
+                    store.reviewActivity(id)
+                    if (!store.state.value.needsSaveReview) pendingSave = false
+                }
+            },
+            onDismiss = { if (!state.isSaving) {
+                showForm = false
+                if (!pendingSave && !state.needsSaveReview) editingId = null
+            } },
+            onSave = { name, time, notes, targetDate ->
                 pendingSave = true
                 scope.launch {
-                    val saved = editingId?.let { store.update(it, name, time, notes) }
+                    val saved = editingId?.let { store.update(it, name, time, notes, targetDate) }
                         ?: store.create(name, time, notes)
                     pendingSave = false
-                    if (saved) { showForm = false; editingId = null }
+                    if (saved) {
+                        showForm = false; editingId = null
+                        if (targetDate != date) onSelectDate(targetDate)
+                    }
                 }
             },
         )
@@ -136,7 +155,7 @@ internal fun TripActivitiesScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Daily plan", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                         fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
-                    Button(onClick = { editingId = null; showForm = true }, enabled = canChange,
+                    Button(onClick = { store.clearReview(); editingId = null; showForm = true }, enabled = canChange,
                         shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
                         Text("+ Add activity")
                     }
@@ -168,7 +187,7 @@ internal fun TripActivitiesScreen(
             items(count = state.items.size, key = { state.items[it].id }) { index ->
                 val activity = state.items[index]
                 TimelineActivity(activity, index < state.items.lastIndex, enabled = canChange && !showForm,
-                    onEdit = { editingId = activity.id; showForm = true },
+                    onEdit = { store.clearReview(); editingId = activity.id; showForm = true },
                     onDelete = { deletingId = activity.id; deletingName = activity.name })
             }
             if (state.hasNext) item {

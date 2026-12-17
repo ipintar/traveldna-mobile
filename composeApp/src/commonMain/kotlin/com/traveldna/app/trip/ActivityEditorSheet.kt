@@ -43,17 +43,21 @@ import androidx.compose.ui.unit.sp
 internal fun ActivityEditorSheet(
     editingId: String?,
     initialActivity: TripActivity?,
-    dateLabel: String,
+    days: TripDays,
+    sourceDate: String,
     state: ActivitiesUiState,
     pendingSave: Boolean,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (String, String, String) -> Unit,
+    onSave: (String, String, String, String) -> Unit,
 ) {
     var name by rememberSaveable(editingId) { mutableStateOf(initialActivity?.name.orEmpty()) }
     var startTime by rememberSaveable(editingId) { mutableStateOf(initialActivity?.startTime.orEmpty()) }
     var notes by rememberSaveable(editingId) { mutableStateOf(initialActivity?.notes.orEmpty()) }
     var attempted by rememberSaveable(editingId) { mutableStateOf(false) }
+    var activityDate by rememberSaveable(editingId) { mutableStateOf(initialActivity?.date ?: sourceDate) }
+    val selectedDay = days.selectionOrFirst(activityDate)
+    val validDate = selectedDay.toString() == activityDate
     val errors = if (attempted) validateActivityForm(name, startTime, notes) else ActivityFormErrors()
     val busy = state.isLoading || state.isSaving
     val needsReview = pendingSave || state.needsSaveReview
@@ -77,12 +81,17 @@ internal fun ActivityEditorSheet(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(if (editingId == null) "New activity" else "Edit activity",
                         style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
-                    Text(dateLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(displayDate(selectedDay), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(enabled = !state.isSaving, onClick = onDismiss,
                     modifier = Modifier.semantics { contentDescription = "Close activity form" }) {
                     Text("×", fontSize = 26.sp)
                 }
+            }
+            if (editingId != null) {
+                Text("Day", style = MaterialTheme.typography.labelLarge)
+                TripDaySelector(days, activityDate, { activityDate = it }, enabled = !busy)
+                if (!validDate) Text("Choose a day within the trip dates.", color = MaterialTheme.colorScheme.error)
             }
             OutlinedTextField(
                 value = name, onValueChange = { name = it }, label = { Text("Activity name") },
@@ -105,14 +114,24 @@ internal fun ActivityEditorSheet(
                 supportingText = if (errors.notes != null) { { Text(errors.notes) } } else null,
             )
             state.saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            state.reviewedActivity?.let { saved ->
+                Text("Currently saved: ${saved.name} · ${saved.date} at ${saved.startTime}",
+                    style = MaterialTheme.typography.bodyMedium)
+                Text("Saved notes: ${saved.notes ?: "None"}", style = MaterialTheme.typography.bodySmall)
+                Text("Your entries above have been kept. Review them before saving again.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (needsReview && !state.isSaving) {
-                Text("Refresh and check the timeline before submitting again.")
-                TextButton(enabled = !busy, onClick = onRefresh) { Text("Refresh timeline") }
+                Text(if (editingId == null) "Refresh and check the timeline before submitting again."
+                    else "Check the saved activity before submitting again.")
+                TextButton(enabled = !busy, onClick = onRefresh) {
+                    Text(if (editingId == null) "Refresh timeline" else "Check saved activity")
+                }
             }
             if (state.isSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Button(enabled = !busy && !needsReview && state.hasLoaded && !state.notFound, onClick = {
+            Button(enabled = !busy && !needsReview && !state.reviewedActivityMissing && state.hasLoaded && !state.notFound && validDate, onClick = {
                 attempted = true
-                if (validateActivityForm(name, startTime, notes).isValid) onSave(name, startTime, notes)
+                if (validDate && validateActivityForm(name, startTime, notes).isValid) onSave(name, startTime, notes, activityDate)
             }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Text(if (state.isSaving) "Saving…" else if (editingId == null) "Add activity" else "Save changes",
                     modifier = Modifier.padding(vertical = 6.dp))

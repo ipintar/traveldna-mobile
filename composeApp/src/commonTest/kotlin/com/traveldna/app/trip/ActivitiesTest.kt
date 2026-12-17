@@ -362,7 +362,8 @@ class ActivitiesTest {
         for (delete in listOf(false, true)) {
             var writes = 0
             val api = TripsApi("http://localhost:8080", MockEngine { request ->
-                if (request.method == HttpMethod.Get) respond(page(activity()), headers = headers)
+                if (request.method == HttpMethod.Get && request.url.encodedPath.endsWith("/a")) respond(activity(), headers = headers)
+                else if (request.method == HttpMethod.Get) respond(page(activity()), headers = headers)
                 else { writes++; error("Private server details") }
             })
             try {
@@ -376,6 +377,10 @@ class ActivitiesTest {
                 assertFalse(store.state.value.saveError!!.contains("Private"))
                 assertEquals("a", store.state.value.items.single().id)
                 store.refresh()
+                if (!delete) {
+                    assertTrue(store.state.value.needsSaveReview)
+                    store.reviewActivity("a")
+                }
                 assertFalse(store.state.value.needsSaveReview)
             } finally { api.close() }
         }

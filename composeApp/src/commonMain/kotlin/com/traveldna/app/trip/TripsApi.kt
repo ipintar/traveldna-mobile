@@ -103,6 +103,15 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
         }
     }
 
+    suspend fun getActivity(tripId: String, activityId: String): TripActivity {
+        val response = client.get("$tripsUrl/$tripId/activities/$activityId")
+        when (response.status.value) {
+            200 -> return response.body()
+            404 -> throw ActivityNotFoundException()
+            else -> throw TripApiException("Could not check the saved activity. Please try again.")
+        }
+    }
+
     suspend fun deleteActivity(tripId: String, activityId: String) {
         val response = client.delete("$tripsUrl/$tripId/activities/$activityId")
         when (response.status.value) {
