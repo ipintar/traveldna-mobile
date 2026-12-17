@@ -22,12 +22,77 @@ data class TripEditUiState(
     val needsReview: Boolean = false,
 )
 
+data class TripDeleteUiState(
+    val isDeleting: Boolean = false,
+    val isChecking: Boolean = false,
+    val needsReview: Boolean = false,
+    val isGone: Boolean = false,
+    val error: String? = null,
+)
+
 class TripDetailsState(private val api: TripsApi, private val tripId: String) {
     private val mutableState = MutableStateFlow<TripDetailsUiState>(TripDetailsUiState.Idle)
     private val loading = Mutex()
     val state = mutableState.asStateFlow()
     private val mutableEditState = MutableStateFlow(TripEditUiState())
     val editState = mutableEditState.asStateFlow()
+    private val mutableDeleteState = MutableStateFlow(TripDeleteUiState())
+    val deleteState = mutableDeleteState.asStateFlow()
+
+    suspend fun delete(): Boolean {
+        if (state.value !is TripDetailsUiState.Ready || deleteState.value.needsReview
+            || deleteState.value.isGone || !loading.tryLock()) return false
+        mutableDeleteState.update { it.copy(isDeleting = true, error = null) }
+        try {
+            api.deleteTrip(tripId)
+            markGone()
+            return true
+        } catch (cancelled: CancellationException) {
+            mutableDeleteState.update { it.copy(needsReview = true,
+                error = "The deletion was interrupted. Check whether the trip still exists before trying again.") }
+            throw cancelled
+        } catch (_: TripNotFoundException) {
+            markGone()
+            return true
+        } catch (_: Exception) {
+            mutableDeleteState.update { it.copy(needsReview = true,
+                error = "Could not confirm the deletion. Check whether the trip still exists before trying again.") }
+        } finally {
+            mutableDeleteState.update { it.copy(isDeleting = false) }
+            loading.unlock()
+        }
+        return false
+    }
+
+    suspend fun checkDeletion(): Boolean {
+        if (deleteState.value.isGone) return true
+        if (!loading.tryLock()) return false
+        mutableDeleteState.update { it.copy(isChecking = true, error = null) }
+        try {
+            val trip = api.getTrip(tripId)
+            mutableState.value = ready(trip)
+            mutableDeleteState.update { it.copy(needsReview = false,
+                error = "The trip still exists. You can confirm deletion again or cancel.") }
+        } catch (cancelled: CancellationException) {
+            mutableDeleteState.update { it.copy(needsReview = true) }
+            throw cancelled
+        } catch (_: TripNotFoundException) {
+            markGone()
+            return true
+        } catch (_: Exception) {
+            mutableDeleteState.update { it.copy(needsReview = true,
+                error = "Could not check the trip. Check your connection and try again.") }
+        } finally {
+            mutableDeleteState.update { it.copy(isChecking = false) }
+            loading.unlock()
+        }
+        return false
+    }
+
+    private fun markGone() {
+        mutableState.value = TripDetailsUiState.NotFound
+        mutableDeleteState.update { it.copy(isGone = true, needsReview = false, error = null) }
+    }
 
     fun clearEditError() {
         mutableEditState.update { if (it.needsReview) it else it.copy(error = null) }
@@ -35,7 +100,7 @@ class TripDetailsState(private val api: TripsApi, private val tripId: String) {
 
     suspend fun update(name: String, startDate: String, endDate: String): Trip? {
         if (!validateTripForm(name, startDate, endDate).isValid || state.value !is TripDetailsUiState.Ready
-            || editState.value.needsReview || !loading.tryLock()) return null
+            || editState.value.needsReview || deleteState.value.needsReview || deleteState.value.isGone || !loading.tryLock()) return null
         mutableEditState.update { it.copy(isSaving = true, error = null) }
         try {
             val trip = api.updateTrip(tripId, CreateTripRequest(name.trim(), startDate, endDate))

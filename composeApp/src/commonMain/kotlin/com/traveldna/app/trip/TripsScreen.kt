@@ -54,7 +54,8 @@ fun TripsScreen(
         }
     } else {
         TripDetailsScreen(api, tripId, selectedDate, { selectedDate = it }, onBack, modifier,
-            onTripUpdated = store::applyUpdatedTrip)
+            onTripUpdated = store::applyUpdatedTrip,
+            onTripDeleted = { id -> store.removeTrip(id); selectedTripId = null })
     }
 }
 

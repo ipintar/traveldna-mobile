@@ -16,14 +16,16 @@ data class TripsUiState(
 
 class TripsState(private val api: TripsApi) {
     private val mutableState = MutableStateFlow(TripsUiState())
+    private val removedDuringRefresh = mutableSetOf<String>()
     val state = mutableState.asStateFlow()
 
     suspend fun refresh() {
         if (state.value.isLoading || state.value.isSaving) return
+        removedDuringRefresh.clear()
         mutableState.update { it.copy(isLoading = true, loadError = null) }
         try {
             val trips = api.getTrips()
-            mutableState.update { it.copy(trips = trips, hasLoaded = true) }
+            mutableState.update { it.copy(trips = trips.filterNot { trip -> trip.id in removedDuringRefresh }, hasLoaded = true) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -32,6 +34,7 @@ class TripsState(private val api: TripsApi) {
                     ?: "Could not reach the server. Check your connection and try again.")
             }
         } finally {
+            removedDuringRefresh.clear()
             mutableState.update { it.copy(isLoading = false) }
         }
     }
@@ -45,6 +48,11 @@ class TripsState(private val api: TripsApi) {
             current.copy(trips = current.trips.map { if (it.id == trip.id) trip else it }
                 .sortedWith(compareBy(Trip::startDate, Trip::name, Trip::id)))
         }
+    }
+
+    fun removeTrip(id: String) {
+        if (state.value.isLoading) removedDuringRefresh += id
+        mutableState.update { it.copy(trips = it.trips.filterNot { trip -> trip.id == id }) }
     }
 
     suspend fun create(name: String, startDate: String, endDate: String): Boolean {

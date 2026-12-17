@@ -66,6 +66,15 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
         }
     }
 
+    suspend fun deleteTrip(id: String) {
+        val response = client.delete("$tripsUrl/$id")
+        when (response.status.value) {
+            204 -> return
+            404 -> throw TripNotFoundException()
+            else -> throw TripApiException("Could not confirm the deletion. Check whether the trip still exists before trying again.")
+        }
+    }
+
     fun close() = client.close()
 
     suspend fun getActivities(tripId: String, date: String, page: Int = 0): ActivityPage {

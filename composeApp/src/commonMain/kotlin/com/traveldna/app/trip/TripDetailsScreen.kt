@@ -48,14 +48,20 @@ internal fun TripDetailsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onTripUpdated: (Trip) -> Unit = {},
+    onTripDeleted: (String) -> Unit = {},
 ) {
     val store = remember(api, tripId) { TripDetailsState(api, tripId) }
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
     val editState by store.editState.collectAsState()
+    val deleteState by store.deleteState.collectAsState()
     var menuOpen by remember { mutableStateOf(false) }
     var showEditor by rememberSaveable(tripId) { mutableStateOf(false) }
     var pendingSave by rememberSaveable(tripId) { mutableStateOf(false) }
+    var showDelete by rememberSaveable(tripId) { mutableStateOf(false) }
+    var deletingName by rememberSaveable(tripId) { mutableStateOf("") }
+    var pendingDelete by rememberSaveable(tripId) { mutableStateOf(false) }
+    val deleteBusy = deleteState.isDeleting || deleteState.isChecking
     val applyTrip: (Trip) -> Unit = { trip ->
         onTripUpdated(trip)
         val days = TripDays(LocalDate.parse(trip.startDate), LocalDate.parse(trip.endDate))
@@ -63,18 +69,46 @@ internal fun TripDetailsScreen(
     }
     TripDetailsEffect(store)
 
+    if (showDelete) TripDeleteConfirmation(
+        name = (state as? TripDetailsUiState.Ready)?.trip?.name ?: deletingName,
+        state = deleteState,
+        requiresCheck = pendingDelete || deleteState.needsReview,
+        canDelete = state is TripDetailsUiState.Ready && !editState.isSaving && !editState.isRefreshing,
+        onDismiss = { if (!deleteBusy) showDelete = false },
+        onDelete = {
+            pendingDelete = true
+            scope.launch {
+                val deleted = store.delete()
+                pendingDelete = false
+                if (deleted) onTripDeleted(tripId)
+            }
+        },
+        onCheck = { scope.launch {
+            val gone = store.checkDeletion()
+            pendingDelete = !gone && (store.deleteState.value.needsReview || store.state.value !is TripDetailsUiState.Ready)
+            if (gone) onTripDeleted(tripId)
+            else (store.state.value as? TripDetailsUiState.Ready)?.let { applyTrip(it.trip) }
+        } },
+    )
+
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack, enabled = !editState.isSaving) { Text("← My Trips") }
+            TextButton(onClick = onBack, enabled = !editState.isSaving && !deleteBusy) { Text("← My Trips") }
             Spacer(Modifier.weight(1f))
             Box {
-                IconButton(enabled = state is TripDetailsUiState.Ready && !editState.isSaving,
+                IconButton(enabled = state is TripDetailsUiState.Ready && !editState.isSaving && !deleteBusy,
                     onClick = { menuOpen = true }, modifier = Modifier.semantics { contentDescription = "Trip options" }) {
                     Text("⋮", fontSize = 26.sp)
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text("Edit trip") }, onClick = {
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
+                    containerColor = MaterialTheme.colorScheme.surface) {
+                    DropdownMenuItem(text = { Text("Edit trip") }, enabled = !pendingDelete && !deleteState.needsReview, onClick = {
                         menuOpen = false; store.clearEditError(); showEditor = true
+                    })
+                    DropdownMenuItem(text = { Text("Delete trip", color = MaterialTheme.colorScheme.error) }, onClick = {
+                        menuOpen = false
+                        deletingName = (state as? TripDetailsUiState.Ready)?.trip?.name.orEmpty()
+                        showDelete = true
                     })
                 }
             }
