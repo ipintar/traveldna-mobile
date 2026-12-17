@@ -73,11 +73,11 @@ internal fun PlaceLocationField(
 
 @Composable
 internal fun PlaceAttribution() {
-    val styles = TextLinkStyles(style = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))
+    val styles = TextLinkStyles(style = SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, textDecoration = TextDecoration.Underline))
     Text(buildAnnotatedString {
         append("Powered by ")
         withLink(LinkAnnotation.Url("https://www.geoapify.com/", styles)) { append("Geoapify") }
         append(" · ")
-        withLink(LinkAnnotation.Url("https://www.openstreetmap.org/copyright", styles)) { append("© OpenStreetMap contributors") }
-    }, style = MaterialTheme.typography.labelSmall)
+        withLink(LinkAnnotation.Url("https://www.openstreetmap.org/copyright", styles)) { append("© OpenStreetMap") }
+    }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

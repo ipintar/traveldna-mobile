@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -193,6 +194,7 @@ internal fun TripActivitiesScreen(
             if (state.hasNext) item {
                 TextButton(enabled = !busy && state.failedPage == null, onClick = { scope.launch { store.loadMore() } }) { Text("Load more") }
             }
+            if (state.items.any { it.location != null }) item { PlaceAttribution() }
         }
     }
 }
@@ -231,6 +233,8 @@ private fun TimelineActivity(
 ) {
     val color = MaterialTheme.colorScheme.primary
     var menuOpen by remember(activity.id) { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    var mapOpenFailed by remember(activity.id, activity.location) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(activity.startTime, Modifier.width(48.dp).padding(top = 20.dp),
             style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
@@ -250,10 +254,11 @@ private fun TimelineActivity(
                     activity.location?.let { location ->
                         Text(location.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                         Text(location.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        PlaceAttribution()
                     }
                     activity.notes?.let { Text(it, style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (mapOpenFailed) Text("Could not open maps. Check that a maps app or browser is available, then try again.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 Box {
                     IconButton(enabled = enabled, onClick = { menuOpen = true },
@@ -262,6 +267,12 @@ private fun TimelineActivity(
                     }
                     DropdownMenu(expanded = menuOpen && enabled, onDismissRequest = { menuOpen = false },
                         containerColor = MaterialTheme.colorScheme.surface) {
+                        activity.location?.takeIf { validActivityLocation(it) }?.let { location ->
+                            DropdownMenuItem(text = { Text("Open in maps") }, onClick = {
+                                menuOpen = false
+                                mapOpenFailed = !openActivityMap(location, uriHandler::openUri)
+                            })
+                        }
                         DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
                         DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
                             onClick = { menuOpen = false; onDelete() })
