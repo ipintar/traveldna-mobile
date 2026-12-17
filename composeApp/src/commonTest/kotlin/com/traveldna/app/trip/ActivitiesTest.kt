@@ -294,4 +294,116 @@ class ActivitiesTest {
             assertFalse(store.state.value.needsSaveReview)
         } finally { api.close() }
     }
+    @Test
+    fun updatesUsingPutAndReloadsSortedDayWithoutDuplicatingRows() = runTest {
+        var updated = false
+        val api = TripsApi("http://localhost:8080", MockEngine { request ->
+            if (request.method == HttpMethod.Put) {
+                assertEquals("/api/trips/trip-1/activities/a", request.url.encodedPath)
+                val json = request.body.toByteArray().decodeToString()
+                assertContains(json, "\"name\":\"Evening museum\"")
+                assertContains(json, "\"startTime\":\"18:30\"")
+                assertContains(json, "\"date\":\"$date\"")
+                updated = true
+                respond(activity(), headers = headers)
+            } else respond(page(if (updated) "${activity("b")},${activity()}" else "${activity()},${activity("b")}"), headers = headers)
+        })
+        try {
+            val store = ActivitiesState(api, "trip-1", date)
+            store.refresh()
+            assertFalse(store.update("a", " ", "18:30", ""))
+            assertTrue(store.update("a", " Evening museum ", " 18:30 ", ""))
+            assertEquals(listOf("b", "a"), store.state.value.items.map { it.id })
+            assertEquals("Activity updated.", store.state.value.message)
+        } finally { api.close() }
+    }
+
+    @Test
+    fun deletesUsingDeleteAndReloadsEmptyDay() = runTest {
+        var deleted = false
+        val api = TripsApi("http://localhost:8080", MockEngine { request ->
+            if (request.method == HttpMethod.Delete) {
+                assertEquals("/api/trips/trip-1/activities/a", request.url.encodedPath)
+                deleted = true
+                respond("", HttpStatusCode.NoContent)
+            } else respond(page(if (deleted) "" else activity()), headers = headers)
+        })
+        try {
+            val store = ActivitiesState(api, "trip-1", date)
+            assertFalse(store.delete("a"))
+            store.refresh()
+            assertTrue(store.delete("a"))
+            assertTrue(store.state.value.items.isEmpty())
+            assertEquals("Activity deleted.", store.state.value.message)
+        } finally { api.close() }
+    }
+
+    @Test
+    fun missingActivityRefreshesWithoutMarkingTheTripMissing() = runTest {
+        for (delete in listOf(false, true)) {
+            var missing = false
+            val api = TripsApi("http://localhost:8080", MockEngine { request ->
+                if (request.method == HttpMethod.Get) respond(page(if (missing) "" else activity()), headers = headers)
+                else { missing = true; respond("{}", HttpStatusCode.NotFound) }
+            })
+            try {
+                val store = ActivitiesState(api, "trip-1", date)
+                store.refresh()
+                assertFalse(if (delete) store.delete("a") else store.update("a", "Museum", "09:00", ""))
+                assertFalse(store.state.value.notFound)
+                assertTrue(store.state.value.items.isEmpty())
+                assertContains(store.state.value.saveError!!, "no longer exists")
+            } finally { api.close() }
+        }
+    }
+
+    @Test
+    fun ambiguousUpdateAndDeleteRequireReviewBeforeAnotherMutation() = runTest {
+        for (delete in listOf(false, true)) {
+            var writes = 0
+            val api = TripsApi("http://localhost:8080", MockEngine { request ->
+                if (request.method == HttpMethod.Get) respond(page(activity()), headers = headers)
+                else { writes++; error("Private server details") }
+            })
+            try {
+                val store = ActivitiesState(api, "trip-1", date)
+                store.refresh()
+                assertFalse(if (delete) store.delete("a") else store.update("a", "Museum", "09:00", ""))
+                assertTrue(store.state.value.needsSaveReview)
+                assertFalse(store.delete("a"))
+                assertFalse(store.update("a", "Museum", "10:00", ""))
+                assertEquals(1, writes)
+                assertFalse(store.state.value.saveError!!.contains("Private"))
+                assertEquals("a", store.state.value.items.single().id)
+                store.refresh()
+                assertFalse(store.state.value.needsSaveReview)
+            } finally { api.close() }
+        }
+    }
+
+    @Test
+    fun confirmedDeletionRemainsSuccessfulWhenReloadFails() = runTest {
+        var deleted = false
+        var deletes = 0
+        val api = TripsApi("http://localhost:8080", MockEngine { request ->
+            when {
+                request.method == HttpMethod.Delete -> {
+                    deletes++; deleted = true; respond("", HttpStatusCode.NoContent)
+                }
+                deleted -> respond("{}", HttpStatusCode.ServiceUnavailable)
+                else -> respond(page(activity()), headers = headers)
+            }
+        })
+        try {
+            val store = ActivitiesState(api, "trip-1", date)
+            store.refresh()
+            assertTrue(store.delete("a"))
+            assertEquals(1, deletes)
+            assertEquals("Activity deleted.", store.state.value.message)
+            assertTrue(store.state.value.items.isEmpty())
+            assertTrue(store.state.value.error != null)
+            assertFalse(store.state.value.needsSaveReview)
+        } finally { api.close() }
+    }
+
 }

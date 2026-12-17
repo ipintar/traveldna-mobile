@@ -76,7 +76,7 @@ The iOS entry point currently has no backend URL and displays sync as unavailabl
 .\gradlew.bat :androidApp:processReleaseMainManifest
 ```
 
-The 32 common tests executed as Android host tests verify trip/activity validation, JSON encoding/decoding, server error handling, retries with retained state, duplicate request prevention, cancellation, single-trip retrieval, not-found handling, inclusive calendar days across year/leap-day boundaries, saved date fallback, activity pagination, day isolation, and ambiguous/confirmed save outcomes. The release manifest was checked during initial setup to exclude debug network settings.
+The 37 common tests executed as Android host tests verify trip/activity validation, JSON encoding/decoding, server error handling, retries with retained state, duplicate request prevention, cancellation, single-trip retrieval, not-found handling, inclusive calendar days across year/leap-day boundaries, saved date fallback, activity pagination, day isolation, activity updates/deletion, and ambiguous/confirmed mutation outcomes. The release manifest was checked during initial setup to exclude debug network settings.
 
 The debug APK was tested on a Pixel 8 API 37 emulator against the actual Java backend: load an empty list, create a trip through the form, and reload that trip after force-stopping/restarting the app. Only the exact temporary test trip was removed afterward. No development data was otherwise changed. Checks from this standalone checkout are recorded in the split summary.
 
@@ -85,3 +85,11 @@ The debug APK was tested on a Pixel 8 API 37 emulator against the actual Java ba
 This repository preserves the mobile subtree history from the original TravelDNA monorepo and includes the verified Android/backend integration. The original monorepo and checkout remain available as a fallback. Android and iOS intentionally remain in this one mobile repository because they share Kotlin/Compose code.
 
 Standalone checkout verification on December 15, 2026: assembleDebug, testAndroidHostTest, compileCommonMainKotlinMetadata, and processReleaseMainManifest all completed with BUILD SUCCESSFUL from this repository root; all 9 tests passed. GRADLE_USER_HOME was set only for the verification process to reuse the old checkout's ignored download cache. No project configuration depends on that cache path, and normal Gradle runs use the standard user cache. All transferred source files matched the original checkout by hash.
+
+### Editing and deleting activities
+
+Each timeline card has an overflow menu (⋮) with Edit and Delete. Add and Edit open a scrollable modal bottom sheet; Edit fills in the name, start time, and notes, and the selected date stays fixed. The sheet preserves its draft across recreation and blocks dismissal while saving. Delete requires confirmation. Successful changes reload the first page to restore server ordering and pagination. If a response is uncertain, refresh and check the timeline before another mutation; requests are not automatically repeated. Missing activities are distinguished from missing trips.
+
+The shared client uses PUT and DELETE at `/api/trips/{tripId}/activities/{activityId}`. Restart the companion backend after updating it. No dependency or database migration changes are required. iOS device builds and Android Studio Live Edit still require platform/manual verification.
+
+The trip detail header reserves a panoramic destination-photo area with a neutral placeholder; no image upload, remote image loading, or destination-photo API is implemented. The editorial title, day selector, timeline, and cards follow the approved green and warm off-white direction.

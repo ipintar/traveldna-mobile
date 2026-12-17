@@ -32,7 +32,7 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
     }
 
     suspend fun loadMore() {
-        if (!state.value.hasLoaded || !state.value.hasNext || state.value.notFound || !operation.tryLock()) return
+        if (!state.value.hasLoaded || !state.value.hasNext || state.value.failedPage != null || state.value.notFound || !operation.tryLock()) return
         try { fetchPage(state.value.page + 1) } finally { operation.unlock() }
     }
 
@@ -68,27 +68,56 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
     }
 
     suspend fun create(name: String, startTime: String, notes: String): Boolean {
-        if (!validateActivityForm(name, startTime, notes).isValid || !state.value.hasLoaded
-            || state.value.notFound || state.value.needsSaveReview || !operation.tryLock()) return false
+        if (!validateActivityForm(name, startTime, notes).isValid) return false
+        return mutate("Activity saved.") {
+            api.createActivity(tripId, request(name, startTime, notes))
+        }
+    }
+
+    suspend fun update(id: String, name: String, startTime: String, notes: String): Boolean {
+        if (!validateActivityForm(name, startTime, notes).isValid) return false
+        return mutate("Activity updated.") {
+            val updated = api.updateActivity(tripId, id, request(name, startTime, notes))
+            mutableState.update { current ->
+                current.copy(items = current.items.map { if (it.id == id) updated else it }
+                    .sortedWith(compareBy(TripActivity::startTime, TripActivity::id)))
+            }
+        }
+    }
+
+    suspend fun delete(id: String): Boolean = mutate("Activity deleted.") {
+        api.deleteActivity(tripId, id)
+        mutableState.update { current -> current.copy(items = current.items.filterNot { it.id == id }) }
+    }
+
+    private fun request(name: String, startTime: String, notes: String) =
+        CreateActivityRequest(date, name.trim(), startTime.trim(), notes.trim().ifBlank { null })
+
+    private suspend fun mutate(message: String, action: suspend () -> Unit): Boolean {
+        if (!state.value.hasLoaded || state.value.notFound || state.value.needsSaveReview
+            || !operation.tryLock()) return false
         mutableState.update { it.copy(isSaving = true, saveError = null, message = null) }
         try {
-            api.createActivity(tripId, CreateActivityRequest(date, name.trim(), startTime.trim(), notes.trim().ifBlank { null }))
-            mutableState.update { it.copy(message = "Activity saved.") }
+            action()
+            mutableState.update { it.copy(message = message) }
             fetchPage(0)
             return true
         } catch (cancelled: CancellationException) {
             mutableState.update { it.copy(
-                saveError = "The save was interrupted. Refresh and check the timeline before submitting again.",
+                saveError = "The change was interrupted. Refresh and check the timeline before submitting again.",
                 needsSaveReview = true,
             ) }
             throw cancelled
         } catch (_: TripNotFoundException) {
             mutableState.update { it.copy(notFound = true, items = emptyList(), hasNext = false) }
+        } catch (_: ActivityNotFoundException) {
+            fetchPage(0)
+            mutableState.update { it.copy(saveError = "Activity no longer exists. Cancel editing and check the timeline.") }
         } catch (error: ActivityValidationException) {
             mutableState.update { it.copy(saveError = error.message) }
         } catch (_: Exception) {
             mutableState.update { it.copy(
-                saveError = "Could not confirm the save. Refresh and check the timeline before submitting again.",
+                saveError = "Could not confirm the change. Refresh and check the timeline before submitting again.",
                 needsSaveReview = true,
             ) }
         } finally {

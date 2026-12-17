@@ -19,6 +19,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
@@ -36,9 +40,8 @@ internal fun TripDetailsScreen(
     val scope = rememberCoroutineScope()
     TripDetailsEffect(store)
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            TextButton(onClick = onBack) { Text("← Back to My Trips") }
-            Text("Trip details", style = MaterialTheme.typography.titleMedium)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onBack) { Text("← My Trips") }
         when (val current = state) {
             TripDetailsUiState.Idle, TripDetailsUiState.Loading -> {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -68,20 +71,20 @@ private fun TripDetailsEffect(store: TripDetailsState) {
 internal fun TripDaySelector(days: TripDays, savedDate: String?, onSelectDate: (String) -> Unit, enabled: Boolean) {
     val selected = days.selectionOrFirst(savedDate)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = days.indexOf(selected))
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Daily plan", style = MaterialTheme.typography.titleLarge)
+    Column {
         LazyRow(state = listState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(count = days.count, key = { days.dateAt(it).toString() }) { index ->
                 val date = days.dateAt(index)
                 FilterChip(
                     selected = date == selected,
+                    modifier = Modifier.height(48.dp).widthIn(min = 88.dp),
+                    shape = RoundedCornerShape(12.dp),
                     enabled = enabled,
                     onClick = { onSelectDate(date.toString()) },
-                    label = { Text("${date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() }} ${date.day}") },
+                    label = { Text("${date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() }} ${date.day}", fontWeight = if (date == selected) FontWeight.Bold else FontWeight.Medium) },
                 )
             }
         }
-        Text(displayDate(selected), style = MaterialTheme.typography.headlineSmall)
     }
 }
 

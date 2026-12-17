@@ -7,6 +7,8 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
+import io.ktor.client.request.put
+import io.ktor.client.request.delete
 import io.ktor.client.request.post
 import io.ktor.client.request.parameter
 import io.ktor.client.request.setBody
@@ -65,6 +67,28 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
         }
     }
 
+    suspend fun updateActivity(tripId: String, activityId: String, request: CreateActivityRequest): TripActivity {
+        val response = client.put("$tripsUrl/$tripId/activities/$activityId") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        when (response.status.value) {
+            200 -> return response.body()
+            400 -> throw ActivityValidationException()
+            404 -> throw ActivityNotFoundException()
+            else -> throw TripApiException("Could not confirm the update. Refresh and check the timeline.")
+        }
+    }
+
+    suspend fun deleteActivity(tripId: String, activityId: String) {
+        val response = client.delete("$tripsUrl/$tripId/activities/$activityId")
+        when (response.status.value) {
+            204 -> return
+            404 -> throw ActivityNotFoundException()
+            else -> throw TripApiException("Could not confirm the deletion. Refresh and check the timeline.")
+        }
+    }
+
     suspend fun createActivity(tripId: String, request: CreateActivityRequest): TripActivity {
         val response = client.post("$tripsUrl/$tripId/activities") {
             contentType(ContentType.Application.Json)
@@ -82,6 +106,8 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
 class TripApiException(message: String) : Exception(message)
 
 class TripNotFoundException : Exception("Trip not found")
+
+class ActivityNotFoundException : Exception("Activity no longer exists. Refresh the timeline.")
 
 class ActivityValidationException : Exception("Check the activity name, time and notes, then try again.")
 

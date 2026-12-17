@@ -24,8 +24,8 @@ fun App(
 ) {
     MaterialTheme(
         colorScheme = lightColorScheme(
-            primary = Color(0xFF176B58),
-            background = Color(0xFFF7F9F6),
+            primary = Color(0xFF245338),
+            background = Color(0xFFFAF8F5),
             surface = Color.White,
             onBackground = Color(0xFF1B3029),
             onSurface = Color(0xFF1B3029),

@@ -1,23 +1,31 @@
 package com.traveldna.app.trip
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,129 +35,144 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun TripActivitiesScreen(
-    api: TripsApi,
-    trip: Trip,
-    days: TripDays,
-    selectedDate: String?,
-    onSelectDate: (String) -> Unit,
-    modifier: Modifier,
+    api: TripsApi, trip: Trip, days: TripDays, selectedDate: String?,
+    onSelectDate: (String) -> Unit, modifier: Modifier,
 ) {
     val date = days.selectionOrFirst(selectedDate).toString()
     val store = remember(api, trip.id, date) { ActivitiesState(api, trip.id, date) }
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
+    var editingId by rememberSaveable(trip.id, date) { mutableStateOf<String?>(null) }
+    var deletingId by rememberSaveable(trip.id, date) { mutableStateOf<String?>(null) }
+    var deletingName by rememberSaveable(trip.id, date) { mutableStateOf("") }
     var showForm by rememberSaveable(trip.id, date) { mutableStateOf(false) }
-    var name by rememberSaveable(trip.id, date) { mutableStateOf("") }
-    var startTime by rememberSaveable(trip.id, date) { mutableStateOf("") }
-    var notes by rememberSaveable(trip.id, date) { mutableStateOf("") }
-    var attempted by rememberSaveable(trip.id, date) { mutableStateOf(false) }
     var pendingSave by rememberSaveable(trip.id, date) { mutableStateOf(false) }
-    val errors = if (attempted) validateActivityForm(name, startTime, notes) else ActivityFormErrors()
     val busy = state.isLoading || state.isSaving
+    val canChange = state.hasLoaded && !busy && !pendingSave && !state.needsSaveReview && !state.notFound
+    val refresh: () -> Unit = {
+        scope.launch {
+            store.refresh()
+            if (store.state.value.hasLoaded && store.state.value.error == null) pendingSave = false
+        }
+    }
     ActivitiesEffect(store)
 
-    LazyColumn(modifier.imePadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    if (showForm && !state.notFound) {
+        ActivityEditorSheet(
+            editingId = editingId,
+            initialActivity = state.items.find { it.id == editingId },
+            dateLabel = displayDate(days.selectionOrFirst(date)),
+            state = state, pendingSave = pendingSave, onRefresh = refresh,
+            onDismiss = { if (!state.isSaving) { showForm = false; editingId = null } },
+            onSave = { name, time, notes ->
+                pendingSave = true
+                scope.launch {
+                    val saved = editingId?.let { store.update(it, name, time, notes) }
+                        ?: store.create(name, time, notes)
+                    pendingSave = false
+                    if (saved) { showForm = false; editingId = null }
+                }
+            },
+        )
+    }
+    if (deletingId != null) {
+        AlertDialog(
+            onDismissRequest = { if (!state.isSaving) deletingId = null },
+            title = { Text("Delete activity?") },
+            text = { Text("Delete \"$deletingName\" from this trip? This cannot be undone.") },
+            confirmButton = {
+                TextButton(enabled = canChange, onClick = {
+                    val id = deletingId ?: return@TextButton
+                    pendingSave = true
+                    scope.launch {
+                        store.delete(id)
+                        pendingSave = false
+                        deletingId = null
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(enabled = !state.isSaving, onClick = { deletingId = null }) { Text("Cancel") }
+            },
+        )
+    }
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
-            Text(trip.name, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Text("${displayDate(days.start)} – ${displayDate(days.end)}", style = MaterialTheme.typography.bodyLarge)
-            Text("${days.count} ${if (days.count == 1) "day" else "days"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                TripPhotoPlaceholder()
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(trip.name, style = MaterialTheme.typography.headlineLarge,
+                        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
+                    Text("${displayDate(days.start)} – ${displayDate(days.end)} · ${days.count} ${if (days.count == 1) "day" else "days"}",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
-        item { TripDaySelector(days, date, onSelectDate, enabled = !showForm && !state.isSaving) }
+        item { TripDaySelector(days, date, onSelectDate, enabled = !showForm && !state.isSaving && deletingId == null) }
         if (state.notFound) {
             item { Text("Trip not found. Return to My Trips to choose another trip.") }
         } else {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { showForm = true; attempted = false }, enabled = state.hasLoaded && !busy && !showForm) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Daily plan", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
+                    Button(onClick = { editingId = null; showForm = true }, enabled = canChange,
+                        shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
                         Text("+ Add activity")
                     }
-                    TextButton(onClick = { scope.launch {
-                        store.refresh()
-                        if (store.state.value.hasLoaded && store.state.value.error == null) pendingSave = false
-                    } }, enabled = !busy) { Text("Refresh") }
                 }
+                TextButton(onClick = refresh, enabled = !busy, contentPadding = PaddingValues(0.dp)) { Text("Refresh") }
             }
-            if (showForm) {
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("New activity", style = MaterialTheme.typography.titleLarge)
-                            Text("For ${displayDate(days.selectionOrFirst(date))}")
-                            OutlinedTextField(
-                                value = name, onValueChange = { name = it }, label = { Text("Activity name") },
-                                modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !state.isSaving,
-                                isError = errors.name != null, supportingText = { Text(errors.name ?: "Up to 120 characters") },
-                            )
-                            OutlinedTextField(
-                                value = startTime, onValueChange = { startTime = it }, label = { Text("Start time") },
-                                modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !state.isSaving,
-                                isError = errors.startTime != null, supportingText = { Text(errors.startTime ?: "HH:mm, for example 09:00") },
-                            )
-                            OutlinedTextField(
-                                value = notes, onValueChange = { notes = it }, label = { Text("Notes (optional)") },
-                                modifier = Modifier.fillMaxWidth(), enabled = !state.isSaving,
-                                isError = errors.notes != null, supportingText = { Text(errors.notes ?: "Up to 1,000 characters") },
-                            )
-                            state.saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                            if (pendingSave && !state.isSaving) {
-                                Text("A previous save was interrupted. Refresh and check the timeline before submitting again.")
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(enabled = !busy && !state.needsSaveReview && !pendingSave, onClick = {
-                                    attempted = true
-                                    if (validateActivityForm(name, startTime, notes).isValid) {
-                                        pendingSave = true
-                                        scope.launch {
-                                            val saved = store.create(name, startTime, notes)
-                                            pendingSave = false
-                                            if (saved) {
-                                                showForm = false; name = ""; startTime = ""; notes = ""; attempted = false
-                                            }
-                                        }
-                                    }
-                                }) { Text(if (state.isSaving) "Saving…" else "Save activity") }
-                                TextButton(enabled = !state.isSaving, onClick = {
-                                    showForm = false; name = ""; startTime = ""; notes = ""; attempted = false; pendingSave = false
-                                }) { Text("Cancel") }
-                            }
-                        }
-                    }
+            if (!showForm) {
+                state.saveError?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
+                if (pendingSave && !state.isSaving) item {
+                    Text("A previous change was interrupted. Refresh and check the timeline before submitting again.")
                 }
             }
             state.message?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.primary) } }
             if (state.isLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            state.error?.let { message ->
-                item {
-                    Text(message, color = MaterialTheme.colorScheme.error)
-                    TextButton(enabled = !busy, onClick = { scope.launch { store.retry() } }) { Text("Retry") }
-                }
-            }
-            if (state.hasLoaded && !state.isLoading && state.error == null && state.items.isEmpty()) {
-                item {
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Your day is open", style = MaterialTheme.typography.titleLarge)
-                            Text("Add your first activity to start planning.")
-                        }
+            state.error?.let { message -> item {
+                Text(message, color = MaterialTheme.colorScheme.error)
+                TextButton(enabled = !busy, onClick = { scope.launch { store.retry() } }) { Text("Retry") }
+            } }
+            if (state.hasLoaded && !state.isLoading && state.error == null && state.items.isEmpty()) item {
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Your day is open", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+                        Text("Add your first activity to start planning.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
             // Use the count overload to preserve the Live Edit workaround in TripsScreen.
             items(count = state.items.size, key = { state.items[it].id }) { index ->
-                TimelineActivity(state.items[index], index < state.items.lastIndex)
+                val activity = state.items[index]
+                TimelineActivity(activity, index < state.items.lastIndex, enabled = canChange && !showForm,
+                    onEdit = { editingId = activity.id; showForm = true },
+                    onDelete = { deletingId = activity.id; deletingName = activity.name })
             }
             if (state.hasNext) item {
-                TextButton(enabled = !busy, onClick = { scope.launch { store.loadMore() } }) { Text("Load more") }
+                TextButton(enabled = !busy && state.failedPage == null, onClick = { scope.launch { store.loadMore() } }) { Text("Load more") }
             }
         }
     }
@@ -161,19 +184,65 @@ private fun ActivitiesEffect(store: ActivitiesState) {
 }
 
 @Composable
-private fun TimelineActivity(activity: TripActivity, hasNext: Boolean) {
-    val color = MaterialTheme.colorScheme.primary
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(activity.startTime, modifier = Modifier.width(52.dp).padding(top = 16.dp), fontWeight = FontWeight.SemiBold)
-        Canvas(Modifier.width(12.dp).fillMaxHeight()) {
-            val marker = Offset(size.width / 2, 24.dp.toPx())
-            drawCircle(color, radius = 4.dp.toPx(), center = marker)
-            if (hasNext) drawLine(color.copy(alpha = 0.4f), marker, Offset(marker.x, size.height + 40.dp.toPx()), 1.dp.toPx())
+private fun TripPhotoPlaceholder() {
+    val color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+    Box(Modifier.fillMaxWidth().aspectRatio(2.6f)
+        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f), RoundedCornerShape(20.dp)),
+        contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            val landscape = Path().apply {
+                moveTo(0f, size.height * 0.85f)
+                lineTo(size.width * 0.28f, size.height * 0.3f)
+                lineTo(size.width * 0.52f, size.height * 0.76f)
+                lineTo(size.width * 0.73f, size.height * 0.42f)
+                lineTo(size.width, size.height * 0.85f)
+            }
+            drawPath(landscape, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+            drawCircle(color, radius = 8.dp.toPx(), center = Offset(size.width * 0.8f, size.height * 0.25f))
         }
-        Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(activity.name, style = MaterialTheme.typography.titleMedium)
-                activity.notes?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Text("Destination photo", style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp)).padding(8.dp))
+    }
+}
+
+@Composable
+private fun TimelineActivity(
+    activity: TripActivity, hasNext: Boolean, enabled: Boolean, onEdit: () -> Unit, onDelete: () -> Unit,
+) {
+    val color = MaterialTheme.colorScheme.primary
+    var menuOpen by remember(activity.id) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(activity.startTime, Modifier.width(48.dp).padding(top = 20.dp),
+            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Canvas(Modifier.width(10.dp).fillMaxHeight()) {
+            val marker = Offset(size.width / 2, 27.dp.toPx())
+            if (hasNext) drawLine(color.copy(alpha = 0.35f), marker,
+                Offset(marker.x, size.height + 16.dp.toPx() + marker.y), 1.dp.toPx())
+            drawCircle(color, radius = 4.dp.toPx(), center = marker)
+        }
+        Card(Modifier.weight(1f), shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Row(Modifier.padding(start = 16.dp, top = 4.dp, end = 2.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(activity.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    activity.notes?.let { Text(it, style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                Box {
+                    IconButton(enabled = enabled, onClick = { menuOpen = true },
+                        modifier = Modifier.semantics { contentDescription = "Options for ${activity.name}" }) {
+                        Text("⋮", fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    DropdownMenu(expanded = menuOpen && enabled, onDismissRequest = { menuOpen = false },
+                        containerColor = MaterialTheme.colorScheme.surface) {
+                        DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
+                        DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                            onClick = { menuOpen = false; onDelete() })
+                    }
+                }
             }
         }
     }
