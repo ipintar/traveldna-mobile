@@ -53,7 +53,8 @@ fun TripsScreen(
             }
         }
     } else {
-        TripDetailsScreen(api, tripId, selectedDate, { selectedDate = it }, onBack, modifier)
+        TripDetailsScreen(api, tripId, selectedDate, { selectedDate = it }, onBack, modifier,
+            onTripUpdated = store::applyUpdatedTrip)
     }
 }
 

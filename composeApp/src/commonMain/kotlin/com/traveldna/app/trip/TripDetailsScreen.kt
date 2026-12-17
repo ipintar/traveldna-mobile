@@ -1,12 +1,21 @@
 package com.traveldna.app.trip
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -15,14 +24,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
@@ -34,14 +47,38 @@ internal fun TripDetailsScreen(
     onSelectDate: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onTripUpdated: (Trip) -> Unit = {},
 ) {
     val store = remember(api, tripId) { TripDetailsState(api, tripId) }
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
+    val editState by store.editState.collectAsState()
+    var menuOpen by remember { mutableStateOf(false) }
+    var showEditor by rememberSaveable(tripId) { mutableStateOf(false) }
+    var pendingSave by rememberSaveable(tripId) { mutableStateOf(false) }
+    val applyTrip: (Trip) -> Unit = { trip ->
+        onTripUpdated(trip)
+        val days = TripDays(LocalDate.parse(trip.startDate), LocalDate.parse(trip.endDate))
+        onSelectDate(days.selectionOrFirst(selectedDate).toString())
+    }
     TripDetailsEffect(store)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onBack) { Text("← My Trips") }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack, enabled = !editState.isSaving) { Text("← My Trips") }
+            Spacer(Modifier.weight(1f))
+            Box {
+                IconButton(enabled = state is TripDetailsUiState.Ready && !editState.isSaving,
+                    onClick = { menuOpen = true }, modifier = Modifier.semantics { contentDescription = "Trip options" }) {
+                    Text("⋮", fontSize = 26.sp)
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("Edit trip") }, onClick = {
+                        menuOpen = false; store.clearEditError(); showEditor = true
+                    })
+                }
+            }
+        }
         when (val current = state) {
             TripDetailsUiState.Idle, TripDetailsUiState.Loading -> {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -57,6 +94,21 @@ internal fun TripDetailsScreen(
             }
             is TripDetailsUiState.Ready -> {
                 TripActivitiesScreen(api, current.trip, current.days, selectedDate, onSelectDate, Modifier.weight(1f))
+                if (showEditor) TripEditorSheet(
+                    trip = current.trip, state = editState, pendingSave = pendingSave,
+                    onDismiss = { if (!editState.isSaving) showEditor = false },
+                    onRefresh = { scope.launch {
+                        store.refreshForReview()?.let { applyTrip(it); pendingSave = false }
+                    } },
+                    onSave = { name, start, end ->
+                        pendingSave = true
+                        scope.launch {
+                            val updated = store.update(name, start, end)
+                            pendingSave = false
+                            if (updated != null) { applyTrip(updated); showEditor = false }
+                        }
+                    },
+                )
             }
         }
     }
@@ -71,6 +123,10 @@ private fun TripDetailsEffect(store: TripDetailsState) {
 internal fun TripDaySelector(days: TripDays, savedDate: String?, onSelectDate: (String) -> Unit, enabled: Boolean) {
     val selected = days.selectionOrFirst(savedDate)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = days.indexOf(selected))
+    LaunchedEffect(days.start, days.end, selected) {
+        val index = days.indexOf(selected)
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.scrollToItem(index)
+    }
     Column {
         LazyRow(state = listState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(count = days.count, key = { days.dateAt(it).toString() }) { index ->

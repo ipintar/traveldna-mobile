@@ -52,6 +52,20 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
         }
     }
 
+    suspend fun updateTrip(id: String, request: CreateTripRequest): Trip {
+        val response = client.put("$tripsUrl/$id") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        when (response.status.value) {
+            200 -> return response.body()
+            400 -> throw TripValidationException()
+            404 -> throw TripNotFoundException()
+            409 -> throw TripDateConflictException()
+            else -> throw TripApiException("Could not confirm the update. Refresh the trip before trying again.")
+        }
+    }
+
     fun close() = client.close()
 
     suspend fun getActivities(tripId: String, date: String, page: Int = 0): ActivityPage {
@@ -106,6 +120,10 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
 class TripApiException(message: String) : Exception(message)
 
 class TripNotFoundException : Exception("Trip not found")
+
+class TripValidationException : Exception("Check the trip name and dates, then try again.")
+
+class TripDateConflictException : Exception("Some activities fall outside these dates. Move or delete those activities before shortening the trip.")
 
 class ActivityNotFoundException : Exception("Activity no longer exists. Refresh the timeline.")
 

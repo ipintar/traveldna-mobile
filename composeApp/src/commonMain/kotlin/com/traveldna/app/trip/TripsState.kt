@@ -40,6 +40,13 @@ class TripsState(private val api: TripsApi) {
         mutableState.update { it.copy(saveError = null) }
     }
 
+    fun applyUpdatedTrip(trip: Trip) {
+        mutableState.update { current ->
+            current.copy(trips = current.trips.map { if (it.id == trip.id) trip else it }
+                .sortedWith(compareBy(Trip::startDate, Trip::name, Trip::id)))
+        }
+    }
+
     suspend fun create(name: String, startDate: String, endDate: String): Boolean {
         if (state.value.isSaving || state.value.isLoading || !state.value.hasLoaded) return false
         if (!validateTripForm(name, startDate, endDate).isValid) return false

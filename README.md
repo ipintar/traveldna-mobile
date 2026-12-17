@@ -76,7 +76,7 @@ The iOS entry point currently has no backend URL and displays sync as unavailabl
 .\gradlew.bat :androidApp:processReleaseMainManifest
 ```
 
-The 37 common tests executed as Android host tests verify trip/activity validation, JSON encoding/decoding, server error handling, retries with retained state, duplicate request prevention, cancellation, single-trip retrieval, not-found handling, inclusive calendar days across year/leap-day boundaries, saved date fallback, activity pagination, day isolation, activity updates/deletion, and ambiguous/confirmed mutation outcomes. The release manifest was checked during initial setup to exclude debug network settings.
+The 45 common tests executed as Android host tests verify trip/activity validation, JSON encoding/decoding, server error handling, retries with retained state, duplicate request prevention, cancellation, single-trip retrieval, not-found handling, inclusive calendar days across year/leap-day boundaries, saved date fallback, activity pagination, day isolation, activity updates/deletion, trip editing and date conflicts, cached list updates, and ambiguous/confirmed mutation outcomes. The release manifest was checked during initial setup to exclude debug network settings.
 
 The debug APK was tested on a Pixel 8 API 37 emulator against the actual Java backend: load an empty list, create a trip through the form, and reload that trip after force-stopping/restarting the app. Only the exact temporary test trip was removed afterward. No development data was otherwise changed. Checks from this standalone checkout are recorded in the split summary.
 
@@ -93,3 +93,9 @@ Each timeline card has an overflow menu (⋮) with Edit and Delete. Add and Edit
 The shared client uses PUT and DELETE at `/api/trips/{tripId}/activities/{activityId}`. Restart the companion backend after updating it. No dependency or database migration changes are required. iOS device builds and Android Studio Live Edit still require platform/manual verification.
 
 The trip detail header reserves a panoramic destination-photo area with a neutral placeholder; no image upload, remote image loading, or destination-photo API is implemented. The editorial title, day selector, timeline, and cards follow the approved green and warm off-white direction.
+
+### Editing trips
+
+The trip-detail header menu offers Edit trip. A modal bottom sheet contains the saved name and dates, reuses creation validation, and preserves entries on errors and recreation. PUT `/api/trips/{id}` returns the updated trip; the app updates the title, duration, available days, and cached My Trips row without another list request. A selected day is kept if it is still within the saved range; otherwise the first day is selected and made visible.
+
+A 409 response explains that activities must be moved or deleted before excluding their days. Neither the app nor API automatically moves or removes activities. Uncertain responses require refreshing and reviewing the saved trip before resubmission; entries remain in the form. Restart the backend for the new PUT endpoint. There are no new dependencies or database migrations. iOS and Android Studio Live Edit need manual platform verification.
