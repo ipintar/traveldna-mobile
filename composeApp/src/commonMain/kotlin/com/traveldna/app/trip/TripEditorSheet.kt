@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -90,20 +89,9 @@ internal fun TripEditorSheet(
                 isError = errors.name != null,
                 supportingText = if (errors.name != null) { { Text(errors.name) } } else null,
             )
-            OutlinedTextField(
-                value = startDate, onValueChange = { startDate = it }, label = { Text("Start date") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true,
-                enabled = !busy, shape = RoundedCornerShape(12.dp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
-                isError = errors.startDate != null, supportingText = { Text(errors.startDate ?: "YYYY-MM-DD") },
-            )
-            OutlinedTextField(
-                value = endDate, onValueChange = { endDate = it }, label = { Text("End date") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
-                shape = RoundedCornerShape(12.dp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-                isError = errors.endDate != null, supportingText = { Text(errors.endDate ?: "YYYY-MM-DD") },
-            )
+            TripDateRangeField(startDate, endDate, enabled = !busy,
+                error = errors.startDate ?: errors.endDate,
+                onDatesSelected = { start, end -> startDate = start; endDate = end })
             Text("Activities must stay within the trip dates. Move or delete activities before excluding their days.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

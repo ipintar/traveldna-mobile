@@ -163,3 +163,21 @@ The activity form includes Link (optional). A saved valid link adds Open link to
 Before manual testing, restart the backend to apply V6, then Run Android. Add a link with a query and fragment, save it and use Open link. Replace it, duplicate/move the activity, and reopen Edit to confirm retention. Clear it and verify Open link disappears. Check an activity without a link and an invalid value such as a missing scheme. iOS and external-app behavior still require platform/manual validation.
 
 Relevant JDK 21 verification: `./gradlew.bat :androidApp:assembleDebug :composeApp:testAndroidHostTest --tests '*ActivityLinkTest' --tests '*ActivityDuplicateTest' :composeApp:compileCommonMainKotlinMetadata` (five targeted tests). The full suite was not rerun.
+
+### Faster time and duration entry
+
+The start-time field keeps manual HH:mm entry and adds a clock action. Its 24-hour Material 3 dialog opens in digital keyboard mode and supports switching to the clock; Set time applies the selection and Cancel leaves the draft unchanged. Existing valid times initialize the picker; an empty/invalid input starts it at 09:00 without modifying the field. The duration field keeps custom whole-minute input and offers a compact dropdown with No duration and 15, 30, 45, 60, 90, 120 minute presets. Picker changes remain local until confirmed; confirmed times and duration presets reuse the existing debounced overlap check. There are no new timeline buttons, network integrations, backend changes, dependencies, or version changes.
+
+Verification: JDK 21, `./gradlew.bat :androidApp:assembleDebug :composeApp:testAndroidHostTest --tests '*ActivityDetailsTest' --tests '*ActivityOverlapStateTest' :composeApp:compileCommonMainKotlinMetadata` passed (nine relevant existing tests). No tests were added for static picker layout, and the full suite was not rerun. Manual Android checks and iOS validation on macOS/Xcode remain pending.
+
+Manual check: Run Android and open New/Edit/Duplicate activity. Pick midnight, noon and 23:59; switch to keyboard mode and confirm an exact minute. Cancel a changed selection and verify the old value remains. Select a duration preset, enter a custom duration, and clear it with No duration. Check end-time preview, overnight +1 day, overlap warnings, saving and reopening. The backend does not need restarting for this change.
+
+Next agreed planning step: a read-only map of the selected day's activity locations. Trip-name search is deferred. This note does not start either feature.
+
+### Trip date range calendar
+
+New trip and Edit trip share one Trip dates control instead of separate manual ISO date fields. It opens a full-screen Material 3 range calendar with optional native keyboard mode. Choose both endpoints (the same day twice for a one-day trip); Use dates applies the pair atomically, and Cancel or Back leaves the draft unchanged. Existing dates are preselected. Picker selection survives recreation through the native saved state. Calendar years 1-9999 are supported; past trips remain allowed. Date conversion uses UTC epoch days rather than the device timezone, and API values remain YYYY-MM-DD. Existing trip/activity boundary validation still applies. No backend, migration, dependency or version changes are required.
+
+Verification: JDK 21, `./gradlew.bat :androidApp:assembleDebug :composeApp:testAndroidHostTest --tests '*TripDateRangeTest' --tests '*TripFormTest' --tests '*TripEditStateTest' :composeApp:compileCommonMainKotlinMetadata` passed (14 relevant tests). Manual Android UI and iOS checks remain with the developer.
+
+Manual check: Run Android and use Trip dates in New trip and Edit trip. Check a multi-day range, a one-day trip, a leap day and a range crossing New Year. Cancel a changed selection, recreate the screen, save and reopen the trip. Verify that shortening dates past saved activities still shows the existing backend warning. No backend restart is needed.

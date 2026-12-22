@@ -111,18 +111,9 @@ private fun TripsList(store: TripsState, onOpenTrip: (String) -> Unit, modifier:
                             isError = errors.name != null,
                             supportingText = { Text(errors.name ?: "Up to 120 characters") },
                         )
-                        OutlinedTextField(
-                            value = startDate, onValueChange = { startDate = it }, label = { Text("Start date") },
-                            modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !state.isSaving,
-                            isError = errors.startDate != null,
-                            supportingText = { Text(errors.startDate ?: "YYYY-MM-DD") },
-                        )
-                        OutlinedTextField(
-                            value = endDate, onValueChange = { endDate = it }, label = { Text("End date") },
-                            modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !state.isSaving,
-                            isError = errors.endDate != null,
-                            supportingText = { Text(errors.endDate ?: "YYYY-MM-DD") },
-                        )
+                        TripDateRangeField(startDate, endDate, enabled = !state.isSaving,
+                            error = errors.startDate ?: errors.endDate,
+                            onDatesSelected = { start, end -> startDate = start; endDate = end })
                         state.saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(enabled = !busy, onClick = {

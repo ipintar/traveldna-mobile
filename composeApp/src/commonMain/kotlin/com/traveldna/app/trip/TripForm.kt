@@ -19,9 +19,9 @@ fun validateTripForm(name: String, startDate: String, endDate: String): TripForm
             name.trim().length > 120 -> "Use 120 characters or fewer."
             else -> null
         },
-        startDate = if (start == null) "Enter a valid date: YYYY-MM-DD." else null,
+        startDate = if (start == null) "Choose a valid start date." else null,
         endDate = when {
-            end == null -> "Enter a valid date: YYYY-MM-DD."
+            end == null -> "Choose a valid end date."
             start != null && end < start -> "End date must be on or after start date."
             else -> null
         },

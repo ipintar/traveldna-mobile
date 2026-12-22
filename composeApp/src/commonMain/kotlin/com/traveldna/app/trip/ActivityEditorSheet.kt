@@ -135,24 +135,10 @@ internal fun ActivityEditorSheet(
                 isError = errors.name != null,
                 supportingText = if (errors.name != null) { { Text(errors.name) } } else null,
             )
-            OutlinedTextField(
-                value = startTime, onValueChange = { startTime = it }, label = { Text("Start time") },
-                placeholder = { Text("09:00") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                enabled = !state.isSaving, shape = RoundedCornerShape(12.dp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
-                isError = errors.startTime != null, supportingText = { Text(errors.startTime ?: "HH:mm, for example 09:00") },
-            )
-            OutlinedTextField(
-                value = duration, onValueChange = { duration = it }, label = { Text("Duration in minutes (optional)") },
-                placeholder = { Text("90") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                enabled = !state.isSaving, shape = RoundedCornerShape(12.dp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                isError = errors.durationMinutes != null,
-                supportingText = {
-                    val end = activityEndTime(startTime.trim(), duration.trim().toIntOrNull())
-                    Text(errors.durationMinutes ?: if (end != null) "Ends at ${end.time}${if (end.nextDay) " (+1 day)" else ""}"
-                        else "Leave empty, or enter 1 to 1440 minutes.")
-                },
+            ActivityScheduleFields(
+                startTime = startTime, onStartTimeChange = { startTime = it },
+                duration = duration, onDurationChange = { duration = it },
+                timeError = errors.startTime, durationError = errors.durationMinutes, enabled = !state.isSaving,
             )
             Box(Modifier.fillMaxWidth()) {
                 OutlinedButton(enabled = !busy, onClick = { categoryMenuOpen = true }, modifier = Modifier.fillMaxWidth(),
