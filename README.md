@@ -155,3 +155,11 @@ The activity overflow menu offers Duplicate. Choose a destination trip day, then
 Manual check: duplicate a fully populated activity to the same day and another day, verify the preview and overlap warning, edit the draft and save. Check that the source remains unchanged and that canceling creates nothing. Test without optional fields and recreate the app while reviewing the draft. Android UI/device checks remain with the developer; iOS still requires macOS/Xcode validation.
 
 Verification: JDK 21, `./gradlew.bat :androidApp:assembleDebug :composeApp:testAndroidHostTest --tests '*ActivityDuplicateTest' --tests '*ActivityOverlapStateTest' :composeApp:compileCommonMainKotlinMetadata` passed (five targeted tests). The full suite was not rerun.
+
+### Optional activity link
+
+The activity form includes Link (optional). A saved valid link adds Open link to the existing overflow menu; it adds no card text or button. Only HTTP/HTTPS URLs up to 2048 characters are accepted. Opening uses the existing shared UriHandler, preserves the saved URL, and shows a retryable card message if launching fails. The application does not fetch link titles, thumbnails or previews. Link drafts survive recreation, are retained during edit/move/review/duplication, and can be removed by clearing the field. No new dependencies, permissions or API keys are required.
+
+Before manual testing, restart the backend to apply V6, then Run Android. Add a link with a query and fragment, save it and use Open link. Replace it, duplicate/move the activity, and reopen Edit to confirm retention. Clear it and verify Open link disappears. Check an activity without a link and an invalid value such as a missing scheme. iOS and external-app behavior still require platform/manual validation.
+
+Relevant JDK 21 verification: `./gradlew.bat :androidApp:assembleDebug :composeApp:testAndroidHostTest --tests '*ActivityLinkTest' --tests '*ActivityDuplicateTest' :composeApp:compileCommonMainKotlinMetadata` (five targeted tests). The full suite was not rerun.

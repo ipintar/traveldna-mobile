@@ -15,7 +15,7 @@ import kotlin.test.*
 
 class ActivityDuplicateTest {
     private val source = TripActivity("original", "2027-05-14", "Museum", "09:00", "Tickets",
-        ActivityLocation("place", "Museum", "Rome", 41.89, 12.49), 90, ActivityCategory.SIGHTSEEING)
+        ActivityLocation("place", "Museum", "Rome", 41.89, 12.49), 90, ActivityCategory.SIGHTSEEING, "https://example.com/tickets")
 
     @Test
     fun duplicateDraftPreservesDetailsWithoutTheOriginalIdAndSurvivesSavedJson() {
@@ -27,6 +27,7 @@ class ActivityDuplicateTest {
         assertEquals(source.location, draft.location)
         assertEquals(source.durationMinutes, draft.durationMinutes)
         assertEquals(source.category, draft.category)
+        assertEquals(source.link, draft.link)
         val encoded = Json.encodeToString(draft)
         assertFalse(encoded.contains("original"))
         assertEquals(draft, Json.decodeFromString<CreateActivityRequest>(encoded))
@@ -66,7 +67,7 @@ class ActivityDuplicateTest {
             val destination = ActivitiesState(api, "trip", draft.date)
             destination.refresh()
             assertEquals(0, posts)
-            assertTrue(destination.create(draft.name, draft.startTime, draft.notes.orEmpty(), draft.location, draft.durationMinutes, draft.category))
+            assertTrue(destination.create(draft.name, draft.startTime, draft.notes.orEmpty(), draft.location, draft.durationMinutes, draft.category, draft.link))
             assertEquals(1, posts)
             assertEquals(source, stored.first())
             assertEquals("new-copy", destination.state.value.items.single().id)

@@ -65,12 +65,13 @@ internal fun ActivityEditorSheet(
     pendingSave: Boolean,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, ActivityLocation?, Int?, ActivityCategory?) -> Unit,
+    onSave: (String, String, String, String, ActivityLocation?, Int?, ActivityCategory?, String?) -> Unit,
 ) {
     val initial = initialActivity?.toCreateRequest() ?: initialCopy
     var name by rememberSaveable(editingId) { mutableStateOf(initial?.name.orEmpty()) }
     var startTime by rememberSaveable(editingId) { mutableStateOf(initial?.startTime.orEmpty()) }
     var notes by rememberSaveable(editingId) { mutableStateOf(initial?.notes.orEmpty()) }
+    var link by rememberSaveable(editingId) { mutableStateOf(initial?.link.orEmpty()) }
     var duration by rememberSaveable(editingId) { mutableStateOf(initial?.durationMinutes?.toString().orEmpty()) }
     var categoryName by rememberSaveable(editingId) { mutableStateOf(initial?.category?.name.orEmpty()) }
     var categoryMenuOpen by remember { mutableStateOf(false) }
@@ -83,7 +84,7 @@ internal fun ActivityEditorSheet(
     val validLocation = validActivityLocation(location) && (location != null || locationQuery.isBlank())
     val selectedDay = days.selectionOrFirst(activityDate)
     val validDate = selectedDay.toString() == activityDate
-    val errors = if (attempted) validateActivityForm(name, startTime, notes, duration) else ActivityFormErrors()
+    val errors = if (attempted) validateActivityForm(name, startTime, notes, duration, link) else ActivityFormErrors()
     val busy = state.isLoading || state.isSaving
     val needsReview = pendingSave || state.needsSaveReview
     val saving by rememberUpdatedState(state.isSaving)
@@ -198,6 +199,13 @@ internal fun ActivityEditorSheet(
             )
             PlaceLocationField(api, location, locationQuery, enabled = !busy,
                 onQueryChange = { locationQuery = it }, onSelect = { locationJson = Json.encodeToString(it) })
+            OutlinedTextField(
+                value = link, onValueChange = { link = it }, label = { Text("Link (optional)") },
+                placeholder = { Text("https://…") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                enabled = !state.isSaving, shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                isError = errors.link != null, supportingText = { Text(errors.link ?: "Booking, tickets, or another useful website.") },
+            )
             state.saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             state.reviewedActivity?.let { saved ->
                 Text("Currently saved: ${saved.name} · ${saved.date} at ${saved.startTime}",
@@ -206,6 +214,7 @@ internal fun ActivityEditorSheet(
                     style = MaterialTheme.typography.bodySmall)
                 saved.location?.let { Text("Saved location: ${it.name}, ${it.address}", style = MaterialTheme.typography.bodySmall) }
                 Text("Saved notes: ${saved.notes ?: "None"}", style = MaterialTheme.typography.bodySmall)
+                Text("Saved link: ${saved.link ?: "None"}", style = MaterialTheme.typography.bodySmall)
                 Text("Your entries above have been kept. Review them before saving again.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -219,8 +228,8 @@ internal fun ActivityEditorSheet(
             if (state.isSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
             Button(enabled = !busy && !needsReview && !state.reviewedActivityMissing && state.hasLoaded && !state.notFound && validDate && validLocation && overlapReady, onClick = {
                 attempted = true
-                if (validLocation && validDate && validateActivityForm(name, startTime, notes, duration).isValid)
-                    onSave(name, startTime, notes, activityDate, location, parsedDuration, category)
+                if (validLocation && validDate && validateActivityForm(name, startTime, notes, duration, link).isValid)
+                    onSave(name, startTime, notes, activityDate, location, parsedDuration, category, normalizedActivityLink(link))
             }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Text(if (state.isSaving) "Saving…" else if (currentOverlaps?.error != null) "Save without checking"
                     else if (!currentOverlaps?.items.isNullOrEmpty()) "Save anyway"

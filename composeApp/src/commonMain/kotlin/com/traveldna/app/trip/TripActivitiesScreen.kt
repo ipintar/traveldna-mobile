@@ -112,11 +112,11 @@ internal fun TripActivitiesScreen(
                 copyOpen = false
                 if (!pendingSave && !state.needsSaveReview) { editingId = null; copyDraftJson = "" }
             } },
-            onSave = { name, time, notes, targetDate, location, duration, category ->
+            onSave = { name, time, notes, targetDate, location, duration, category, link ->
                 pendingSave = true
                 scope.launch {
-                    val saved = editingId?.let { store.update(it, name, time, notes, targetDate, location, duration, category) }
-                        ?: store.create(name, time, notes, location, duration, category)
+                    val saved = editingId?.let { store.update(it, name, time, notes, targetDate, location, duration, category, link) }
+                        ?: store.create(name, time, notes, location, duration, category, link)
                     pendingSave = false
                     if (saved) {
                         showForm = false; editingId = null; copyOpen = false; copyDraftJson = ""
@@ -274,6 +274,7 @@ private fun TimelineActivity(
     var menuOpen by remember(activity.id) { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     var mapOpenFailed by remember(activity.id, activity.location) { mutableStateOf(false) }
+    var linkOpenFailed by remember(activity.id, activity.link) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.width(52.dp).padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(activity.startTime, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
@@ -311,6 +312,8 @@ private fun TimelineActivity(
                         color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (mapOpenFailed) Text("Could not open maps. Check that a maps app or browser is available, then try again.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    if (linkOpenFailed) Text("Could not open the link. Check that a browser is available, then try again.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 Box {
                     IconButton(enabled = enabled, onClick = { menuOpen = true },
@@ -319,6 +322,12 @@ private fun TimelineActivity(
                     }
                     DropdownMenu(expanded = menuOpen && enabled, onDismissRequest = { menuOpen = false },
                         containerColor = MaterialTheme.colorScheme.surface) {
+                        normalizedActivityLink(activity.link)?.takeIf { validActivityLink(it) }?.let { link ->
+                            DropdownMenuItem(text = { Text("Open link") }, onClick = {
+                                menuOpen = false
+                                linkOpenFailed = !openActivityLink(link, uriHandler::openUri)
+                            })
+                        }
                         activity.location?.takeIf { validActivityLocation(it) }?.let { location ->
                             DropdownMenuItem(text = { Text("Open in maps") }, onClick = {
                                 menuOpen = false
