@@ -147,3 +147,11 @@ The activity editor checks the selected date, time and valid non-empty duration 
 Targeted verification on JDK 21: `./gradlew.bat :androidApp:assembleDebug :composeApp:testAndroidHostTest --tests '*ActivityOverlapStateTest' --tests '*ActivityDetailsTest' :composeApp:compileCommonMainKotlinMetadata`. The full suite was not rerun for this change. iOS build/device validation requires macOS and Xcode; manual Android testing is left to the developer.
 
 Manual check: restart the backend, Run Android, and create an activity at 09:00 lasting 90 minutes. Add another at 09:30 for 30 minutes: verify the named warning and Save anyway. Starting at the first activity's exact finish must not trigger a conflict with that activity. Also check editing without self-conflicts, moving to another day, an overnight activity overlapping the next morning, clearing duration, and changing the interval while a check is pending.
+
+### Duplicate an activity
+
+The activity overflow menu offers Duplicate. Choose a destination trip day, then review the prefilled activity form before saving. A saved JSON snapshot carries the existing name, time, duration, category, notes and location across the day change/recreation; it contains no activity ID. Canceling does not create data. Saving uses the existing POST endpoint on the destination day, so the original is never updated and the copy receives a new ID. The destination uses its normal day loading and uncertain-save review, with no background duplication or automatic POST retries. Overlap checks include the original when copying to the same day. No backend, schema, dependency or version changes are required.
+
+Manual check: duplicate a fully populated activity to the same day and another day, verify the preview and overlap warning, edit the draft and save. Check that the source remains unchanged and that canceling creates nothing. Test without optional fields and recreate the app while reviewing the draft. Android UI/device checks remain with the developer; iOS still requires macOS/Xcode validation.
+
+Verification: JDK 21, `./gradlew.bat :androidApp:assembleDebug :composeApp:testAndroidHostTest --tests '*ActivityDuplicateTest' --tests '*ActivityOverlapStateTest' :composeApp:compileCommonMainKotlinMetadata` passed (five targeted tests). The full suite was not rerun.

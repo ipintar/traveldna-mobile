@@ -58,6 +58,7 @@ internal fun ActivityEditorSheet(
     tripId: String,
     editingId: String?,
     initialActivity: TripActivity?,
+    initialCopy: CreateActivityRequest? = null,
     days: TripDays,
     sourceDate: String,
     state: ActivitiesUiState,
@@ -66,16 +67,17 @@ internal fun ActivityEditorSheet(
     onDismiss: () -> Unit,
     onSave: (String, String, String, String, ActivityLocation?, Int?, ActivityCategory?) -> Unit,
 ) {
-    var name by rememberSaveable(editingId) { mutableStateOf(initialActivity?.name.orEmpty()) }
-    var startTime by rememberSaveable(editingId) { mutableStateOf(initialActivity?.startTime.orEmpty()) }
-    var notes by rememberSaveable(editingId) { mutableStateOf(initialActivity?.notes.orEmpty()) }
-    var duration by rememberSaveable(editingId) { mutableStateOf(initialActivity?.durationMinutes?.toString().orEmpty()) }
-    var categoryName by rememberSaveable(editingId) { mutableStateOf(initialActivity?.category?.name.orEmpty()) }
+    val initial = initialActivity?.toCreateRequest() ?: initialCopy
+    var name by rememberSaveable(editingId) { mutableStateOf(initial?.name.orEmpty()) }
+    var startTime by rememberSaveable(editingId) { mutableStateOf(initial?.startTime.orEmpty()) }
+    var notes by rememberSaveable(editingId) { mutableStateOf(initial?.notes.orEmpty()) }
+    var duration by rememberSaveable(editingId) { mutableStateOf(initial?.durationMinutes?.toString().orEmpty()) }
+    var categoryName by rememberSaveable(editingId) { mutableStateOf(initial?.category?.name.orEmpty()) }
     var categoryMenuOpen by remember { mutableStateOf(false) }
     val category = ActivityCategory.entries.firstOrNull { it.name == categoryName }
     var attempted by rememberSaveable(editingId) { mutableStateOf(false) }
-    var activityDate by rememberSaveable(editingId) { mutableStateOf(initialActivity?.date ?: sourceDate) }
-    var locationJson by rememberSaveable(editingId) { mutableStateOf(Json.encodeToString(initialActivity?.location)) }
+    var activityDate by rememberSaveable(editingId) { mutableStateOf(initial?.date ?: sourceDate) }
+    var locationJson by rememberSaveable(editingId) { mutableStateOf(Json.encodeToString(initial?.location)) }
     var locationQuery by rememberSaveable(editingId) { mutableStateOf("") }
     val location = remember(locationJson) { Json.decodeFromString<ActivityLocation?>(locationJson) }
     val validLocation = validActivityLocation(location) && (location != null || locationQuery.isBlank())
@@ -111,7 +113,7 @@ internal fun ActivityEditorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(if (editingId == null) "New activity" else "Edit activity",
+                    Text(if (editingId != null) "Edit activity" else if (initialCopy != null) "Duplicate activity" else "New activity",
                         style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
                     Text(displayDate(selectedDay), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

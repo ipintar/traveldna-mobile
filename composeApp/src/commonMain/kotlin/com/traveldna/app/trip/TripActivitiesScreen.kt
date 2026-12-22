@@ -52,6 +52,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
 
 @Composable
 internal fun TripActivitiesScreen(
@@ -67,6 +70,13 @@ internal fun TripActivitiesScreen(
     var deletingName by rememberSaveable(trip.id, date) { mutableStateOf("") }
     var showForm by rememberSaveable(trip.id, date) { mutableStateOf(false) }
     var pendingSave by rememberSaveable(trip.id, date) { mutableStateOf(false) }
+    var duplicateSourceJson by rememberSaveable(trip.id, date) { mutableStateOf("") }
+    var duplicateDate by rememberSaveable(trip.id, duplicateSourceJson) { mutableStateOf(date) }
+    var copyDraftJson by rememberSaveable(trip.id) { mutableStateOf("") }
+    var copyOpen by rememberSaveable(trip.id) { mutableStateOf(false) }
+    val copyDraft = remember(copyDraftJson) { copyDraftJson.takeIf { it.isNotBlank() }?.let { Json.decodeFromString<CreateActivityRequest>(it) } }
+    val copying = copyOpen && copyDraft?.date == date
+    val formOpen = showForm || copying
     val busy = state.isLoading || state.isSaving
     val canChange = state.hasLoaded && !busy && !pendingSave && !state.needsSaveReview && !state.notFound
     val refresh: () -> Unit = {
@@ -82,10 +92,11 @@ internal fun TripActivitiesScreen(
     }
     ActivitiesEffect(store)
 
-    if (showForm && !state.notFound) {
+    if (formOpen && !state.notFound) {
         ActivityEditorSheet(
             api = api, tripId = trip.id, editingId = editingId,
             initialActivity = state.items.find { it.id == editingId },
+            initialCopy = copyDraft.takeIf { copying },
             days = days, sourceDate = date,
             state = state, pendingSave = pendingSave,
             onRefresh = {
@@ -98,7 +109,8 @@ internal fun TripActivitiesScreen(
             },
             onDismiss = { if (!state.isSaving) {
                 showForm = false
-                if (!pendingSave && !state.needsSaveReview) editingId = null
+                copyOpen = false
+                if (!pendingSave && !state.needsSaveReview) { editingId = null; copyDraftJson = "" }
             } },
             onSave = { name, time, notes, targetDate, location, duration, category ->
                 pendingSave = true
@@ -107,11 +119,36 @@ internal fun TripActivitiesScreen(
                         ?: store.create(name, time, notes, location, duration, category)
                     pendingSave = false
                     if (saved) {
-                        showForm = false; editingId = null
+                        showForm = false; editingId = null; copyOpen = false; copyDraftJson = ""
                         if (targetDate != date) onSelectDate(targetDate)
                     }
                 }
             },
+        )
+    }
+    if (duplicateSourceJson.isNotEmpty()) {
+        val source = remember(duplicateSourceJson) { Json.decodeFromString<CreateActivityRequest>(duplicateSourceJson) }
+        AlertDialog(
+            onDismissRequest = { duplicateSourceJson = "" },
+            title = { Text("Duplicate activity") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Choose a day for a new copy of \"${source.name}\". You can review and change its details before saving.")
+                    TripDaySelector(days, duplicateDate, { duplicateDate = it }, enabled = canChange)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = canChange, onClick = {
+                    val target = days.selectionOrFirst(duplicateDate).toString()
+                    store.clearReview()
+                    editingId = null
+                    copyDraftJson = Json.encodeToString(source.copy(date = target))
+                    copyOpen = true
+                    duplicateSourceJson = ""
+                    if (target != date) onSelectDate(target)
+                }) { Text("Continue") }
+            },
+            dismissButton = { TextButton(onClick = { duplicateSourceJson = "" }) { Text("Cancel") } },
         )
     }
     if (deletingId != null) {
@@ -148,7 +185,7 @@ internal fun TripActivitiesScreen(
                 }
             }
         }
-        item { TripDaySelector(days, date, onSelectDate, enabled = !showForm && !state.isSaving && deletingId == null) }
+        item { TripDaySelector(days, date, onSelectDate, enabled = !formOpen && !state.isSaving && deletingId == null) }
         if (state.notFound) {
             item { Text("Trip not found. Return to My Trips to choose another trip.") }
         } else {
@@ -157,14 +194,14 @@ internal fun TripActivitiesScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Daily plan", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                         fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
-                    Button(onClick = { store.clearReview(); editingId = null; showForm = true }, enabled = canChange,
+                    Button(onClick = { store.clearReview(); editingId = null; copyOpen = false; copyDraftJson = ""; showForm = true }, enabled = canChange,
                         shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
                         Text("+ Add activity")
                     }
                 }
                 TextButton(onClick = refresh, enabled = !busy, contentPadding = PaddingValues(0.dp)) { Text("Refresh") }
             }
-            if (!showForm) {
+            if (!formOpen) {
                 state.saveError?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
                 if (pendingSave && !state.isSaving) item {
                     Text("A previous change was interrupted. Refresh and check the timeline before submitting again.")
@@ -188,8 +225,9 @@ internal fun TripActivitiesScreen(
             // Use the count overload to preserve the Live Edit workaround in TripsScreen.
             items(count = state.items.size, key = { state.items[it].id }) { index ->
                 val activity = state.items[index]
-                TimelineActivity(activity, index < state.items.lastIndex, enabled = canChange && !showForm,
-                    onEdit = { store.clearReview(); editingId = activity.id; showForm = true },
+                TimelineActivity(activity, index < state.items.lastIndex, enabled = canChange && !formOpen,
+                    onEdit = { store.clearReview(); copyOpen = false; copyDraftJson = ""; editingId = activity.id; showForm = true },
+                    onDuplicate = { duplicateSourceJson = Json.encodeToString(activity.toCreateRequest()) },
                     onDelete = { deletingId = activity.id; deletingName = activity.name })
             }
             if (state.hasNext) item {
@@ -230,7 +268,7 @@ private fun TripPhotoPlaceholder() {
 
 @Composable
 private fun TimelineActivity(
-    activity: TripActivity, hasNext: Boolean, enabled: Boolean, onEdit: () -> Unit, onDelete: () -> Unit,
+    activity: TripActivity, hasNext: Boolean, enabled: Boolean, onEdit: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit,
 ) {
     val color = MaterialTheme.colorScheme.primary
     var menuOpen by remember(activity.id) { mutableStateOf(false) }
@@ -288,6 +326,7 @@ private fun TimelineActivity(
                             })
                         }
                         DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
+                        DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menuOpen = false; onDuplicate() })
                         DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
                             onClick = { menuOpen = false; onDelete() })
                     }

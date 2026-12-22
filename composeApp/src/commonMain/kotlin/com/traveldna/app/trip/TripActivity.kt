@@ -10,6 +10,9 @@ data class TripActivity(val id: String, val date: String, val name: String, val 
 data class CreateActivityRequest(val date: String, val name: String, val startTime: String, val notes: String? = null,
     val location: ActivityLocation? = null, val durationMinutes: Int? = null, val category: ActivityCategory? = null)
 
+fun TripActivity.toCreateRequest(date: String = this.date) =
+    CreateActivityRequest(date, name, startTime, notes, location, durationMinutes, category)
+
 @Serializable
 enum class ActivityCategory(val label: String) {
     SIGHTSEEING("Sightseeing"), FOOD_DRINK("Food & drink"), TRANSPORT("Transport"),
