@@ -22,6 +22,7 @@ data class ActivitiesUiState(
     val message: String? = null,
     val reviewedActivity: TripActivity? = null,
     val reviewedActivityMissing: Boolean = false,
+    val mapRevision: Long = 0,
 )
 
 class ActivitiesState(private val api: TripsApi, private val tripId: String, private val date: String) {
@@ -60,6 +61,7 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
                 it.copy(
                     items = (if (page == 0) response.items else it.items + response.items).distinctBy(TripActivity::id),
                     page = response.page, hasNext = response.hasNext, hasLoaded = true, notFound = false,
+                    mapRevision = if (page == 0) it.mapRevision + 1 else it.mapRevision,
                     needsSaveReview = if (page == 0 && pendingUpdateId == null) false else it.needsSaveReview,
                     saveError = if (page == 0 && pendingUpdateId == null) null else it.saveError,
                 )
@@ -147,7 +149,7 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
         try {
             action()
             pendingUpdateId = null
-            mutableState.update { it.copy(message = message) }
+            mutableState.update { it.copy(message = message, mapRevision = it.mapRevision + 1) }
             if (refreshAfter) fetchPage(0)
             return true
         } catch (cancelled: CancellationException) {

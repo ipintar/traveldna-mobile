@@ -103,6 +103,19 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
         }
     }
 
+    suspend fun getActivityMap(tripId: String, date: String, page: Int = 0): ActivityMapPage {
+        val response = client.get("$tripsUrl/$tripId/activities/map") {
+            parameter("date", date)
+            parameter("page", page)
+            parameter("size", 100)
+        }
+        when (response.status.value) {
+            200 -> return response.body()
+            404 -> throw TripNotFoundException()
+            else -> throw TripApiException("Could not load activity locations. Please try again.")
+        }
+    }
+
     suspend fun updateActivity(tripId: String, activityId: String, request: CreateActivityRequest): TripActivity {
         val response = client.put("$tripsUrl/$tripId/activities/$activityId") {
             contentType(ContentType.Application.Json)

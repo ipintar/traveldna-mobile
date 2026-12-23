@@ -23,6 +23,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +67,17 @@ internal fun TripActivitiesScreen(
     val store = remember(api, trip.id, date) { ActivitiesState(api, trip.id, date) }
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
+    var mapVisible by rememberSaveable(trip.id) { mutableStateOf(false) }
+    val mapStore = remember(api, trip.id, date) { ActivityMapState(api, trip.id, date) }
+    val mapState by mapStore.state.collectAsState()
+    var loadedMapRevision by remember(mapStore) { mutableStateOf(-1L) }
+    LaunchedEffect(mapStore, mapVisible, state.mapRevision, state.isLoading, state.isSaving) {
+        if (mapVisible && !state.isLoading && !state.isSaving &&
+            (!mapStore.state.value.hasLoaded || loadedMapRevision != state.mapRevision)) {
+            mapStore.refresh()
+            if (mapStore.state.value.hasLoaded && mapStore.state.value.error == null) loadedMapRevision = state.mapRevision
+        }
+    }
     var editingId by rememberSaveable(trip.id, date) { mutableStateOf<String?>(null) }
     var deletingId by rememberSaveable(trip.id, date) { mutableStateOf<String?>(null) }
     var deletingName by rememberSaveable(trip.id, date) { mutableStateOf("") }
@@ -200,6 +213,10 @@ internal fun TripActivitiesScreen(
                     }
                 }
                 TextButton(onClick = refresh, enabled = !busy, contentPadding = PaddingValues(0.dp)) { Text("Refresh") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !mapVisible, onClick = { mapVisible = false }, label = { Text("Plan") })
+                    FilterChip(selected = mapVisible, onClick = { mapVisible = true }, label = { Text("Map") })
+                }
             }
             if (!formOpen) {
                 state.saveError?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
@@ -208,32 +225,42 @@ internal fun TripActivitiesScreen(
                 }
             }
             state.message?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.primary) } }
-            if (state.isLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            state.error?.let { message -> item {
-                Text(message, color = MaterialTheme.colorScheme.error)
-                TextButton(enabled = !busy, onClick = { scope.launch { store.retry() } }) { Text("Retry") }
-            } }
-            if (state.hasLoaded && !state.isLoading && state.error == null && state.items.isEmpty()) item {
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Your day is open", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
-                        Text("Add your first activity to start planning.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (mapVisible) {
+                item(key = "activity-map") {
+                    key(date) {
+                        ActivityDayMap(mapState,
+                            onRetry = { scope.launch { mapStore.refresh() } },
+                            onLoadMore = { scope.launch { mapStore.loadMore() } })
                     }
                 }
+            } else {
+                if (state.isLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                state.error?.let { message -> item {
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                    TextButton(enabled = !busy, onClick = { scope.launch { store.retry() } }) { Text("Retry") }
+                } }
+                if (state.hasLoaded && !state.isLoading && state.error == null && state.items.isEmpty()) item {
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Your day is open", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+                            Text("Add your first activity to start planning.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                // Use the count overload to preserve the Live Edit workaround in TripsScreen.
+                items(count = state.items.size, key = { state.items[it].id }) { index ->
+                    val activity = state.items[index]
+                    TimelineActivity(activity, index < state.items.lastIndex, enabled = canChange && !formOpen,
+                        onEdit = { store.clearReview(); copyOpen = false; copyDraftJson = ""; editingId = activity.id; showForm = true },
+                        onDuplicate = { duplicateSourceJson = Json.encodeToString(activity.toCreateRequest()) },
+                        onDelete = { deletingId = activity.id; deletingName = activity.name })
+                }
+                if (state.hasNext) item {
+                    TextButton(enabled = !busy && state.failedPage == null, onClick = { scope.launch { store.loadMore() } }) { Text("Load more") }
+                }
+                if (state.items.any { it.location != null }) item { PlaceAttribution() }
             }
-            // Use the count overload to preserve the Live Edit workaround in TripsScreen.
-            items(count = state.items.size, key = { state.items[it].id }) { index ->
-                val activity = state.items[index]
-                TimelineActivity(activity, index < state.items.lastIndex, enabled = canChange && !formOpen,
-                    onEdit = { store.clearReview(); copyOpen = false; copyDraftJson = ""; editingId = activity.id; showForm = true },
-                    onDuplicate = { duplicateSourceJson = Json.encodeToString(activity.toCreateRequest()) },
-                    onDelete = { deletingId = activity.id; deletingName = activity.name })
-            }
-            if (state.hasNext) item {
-                TextButton(enabled = !busy && state.failedPage == null, onClick = { scope.launch { store.loadMore() } }) { Text("Load more") }
-            }
-            if (state.items.any { it.location != null }) item { PlaceAttribution() }
         }
     }
 }

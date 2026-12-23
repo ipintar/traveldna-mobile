@@ -11,11 +11,12 @@ Android-first travel planning app built with Kotlin Multiplatform and a shared C
 | AGP / Gradle Wrapper | 9.4.0 / 9.8.1 |
 | Gradle JDK / JVM bytecode | 21 / 17 |
 | AndroidX Activity Compose | 1.13.0 |
-| Android compile / target / min SDK | 37.1 / 37 / 24 |
+| Android compile / target / min SDK | 37.2 / 37 / 24 |
 | Ktor | 3.6.2 |
 | kotlinx.serialization | 1.13.0 |
 | Coroutines | 1.11.0 |
 | kotlinx-datetime | 0.8.0 |
+| MapLibre Compose (approved beta) | 0.22.0 |
 
 Versions are centralized in gradle/libs.versions.toml, except for the Wrapper. Kotlin/Compose/AGP/Gradle versions follow the official compatibility matrix; datetime validates actual calendar dates. OkHttp is the Android HTTP engine, Darwin is available for future iOS integration. Sources: [KMP compatibility](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html), [Compose compatibility](https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html), [Ktor releases](https://ktor.io/docs/releases.html), [serialization](https://github.com/Kotlin/kotlinx.serialization/releases), [Coroutines](https://github.com/Kotlin/kotlinx.coroutines/releases), [datetime](https://github.com/Kotlin/kotlinx-datetime/releases).
 
@@ -30,7 +31,7 @@ gradle/         Version Catalog, daemon criteria, and Wrapper
 
 ## Android setup
 
-Open this repository root in Android Studio. Use the Wrapper and installed JDK 21; daemon criteria require 21, without automatic JDK download repositories. Install Android SDK Platform 37.1, Build Tools 36.0.0, Platform-Tools, and an emulator system image. A Pixel 8 x86_64 emulator with API 37 is sufficient. The ignored local.properties was copied for this machine; on fresh checkouts configure sdk.dir or ANDROID_HOME.
+Open this repository root in Android Studio. Use the Wrapper and installed JDK 21; daemon criteria require 21, without automatic JDK download repositories. Install Android SDK Platform 37.2, Build Tools 36.0.0, Platform-Tools, and an emulator system image. A Pixel 8 x86_64 emulator with API 37 is sufficient. The ignored local.properties was copied for this machine; on fresh checkouts configure sdk.dir or ANDROID_HOME.
 
 Start PostgreSQL and the current backend in the companion repository, then run androidApp from Android Studio or use PowerShell at this repository root:
 
@@ -61,11 +62,11 @@ The selected day loads GET /api/trips/{id}/activities with date, zero-based page
 
 Add activity opens a form for a name (1–120 characters), required HH:mm local time (00:00–23:59), and optional notes (up to 1,000 characters). The form stays pinned to its selected day until Save or Cancel; draft fields survive activity recreation. Successful POST confirms the save and reloads the day's first page. A late-time entry may need Load more to become visible. There is no automatic save retry; a timeout or interrupted save retains input and asks the user to refresh/check before submitting again. Duplicate requests are blocked. Empty, loading, missing-trip and failure states remain distinct.
 
-Activity editing/deleting, duration, conflict detection, custom ordering, maps and offline storage are not implemented. Existing pinned versions and dependencies are unchanged.
+Activity editing/deleting, duration, conflict detection, custom ordering and offline storage are not implemented. Existing pinned versions and dependencies are unchanged.
 
 ## iOS
 
-Targets: iosArm64 and iosSimulatorArm64, minimum iOS 15.0. On an Apple Silicon Mac with Xcode 27.0 and JDK 21, open iosApp/iosApp.xcodeproj and select scheme iosApp. For a physical device configure your own Development Team and bundle identifier. Intel simulator support is not configured.
+Targets: iosArm64 and iosSimulatorArm64, minimum iOS 15.5. On an Apple Silicon Mac with Xcode 27.0 and JDK 21, open iosApp/iosApp.xcodeproj and select scheme iosApp. For a physical device configure your own Development Team and bundle identifier. Intel simulator support is not configured.
 
 The iOS entry point currently has no backend URL and displays sync as unavailable. iOS networking and the full Xcode build have not been verified. No signing certificates or production URL are committed. Android MVP development remains the priority.
 
@@ -172,7 +173,7 @@ Verification: JDK 21, `./gradlew.bat :androidApp:assembleDebug :composeApp:testA
 
 Manual check: Run Android and open New/Edit/Duplicate activity. Pick midnight, noon and 23:59; switch to keyboard mode and confirm an exact minute. Cancel a changed selection and verify the old value remains. Select a duration preset, enter a custom duration, and clear it with No duration. Check end-time preview, overnight +1 day, overlap warnings, saving and reopening. The backend does not need restarting for this change.
 
-Next agreed planning step: a read-only map of the selected day's activity locations. Trip-name search is deferred. This note does not start either feature.
+The activity map is implemented below. Trip-name search remains deferred.
 
 ### Trip date range calendar
 
@@ -181,3 +182,21 @@ New trip and Edit trip share one Trip dates control instead of separate manual I
 Verification: JDK 21, `./gradlew.bat :androidApp:assembleDebug :composeApp:testAndroidHostTest --tests '*TripDateRangeTest' --tests '*TripFormTest' --tests '*TripEditStateTest' :composeApp:compileCommonMainKotlinMetadata` passed (14 relevant tests). Manual Android UI and iOS checks remain with the developer.
 
 Manual check: Run Android and use Trip dates in New trip and Edit trip. Check a multi-day range, a one-day trip, a leap day and a range crossing New Year. Cancel a changed selection, recreate the screen, save and reopen the trip. Verify that shortening dates past saved activities still shows the existing backend warning. No backend restart is needed.
+
+### Selected-day activity map
+
+Daily plan has a compact Plan / Map switch. Map shows saved locations for the selected trip day; activities without coordinates are excluded. Tap a marker to see the activity name, planned start/end, place and address, with Open in maps. Choose activity provides an accessible alternative and distinguishes activities sharing the same coordinates. Show all fits the loaded markers with padding and a maximum initial zoom of 15. The native map is bounded to 420 dp and exists only while its list item is composed. Changing day replaces the map; successful local mutations and Refresh invalidate marker data. Switching between Plan and Map reuses already loaded data until invalidated. Changes made by other clients require Refresh.
+
+`ActivityMapState` uses the independent `GET /api/trips/{id}/activities/map?date=YYYY-MM-DD&page=0&size=100` projection endpoint rather than the timeline's first 50 rows. Load more locations explicitly loads another page; a partial-day label remains until all pages are loaded. At most 500 markers are retained/rendered, with an explicit limit notice for unusually large days. Requests are serialized, cancellation propagates, and retrying a failed next page preserves existing markers. Refresh removes stale markers before requesting current locations. One shared GeoJSON source and native circle/symbol layers render the markers, avoiding a Compose view per marker. No geolocation, routing, offline downloads or place-search requests are introduced.
+
+MapLibre Compose 0.22.0 is pinned in the Version Catalog. The developer explicitly approved beta use: Android/iOS remain beta and pre-1.0 minor releases may break API compatibility; 0.22.0 introduces the experimental mln-rs renderer. Its Kotlin 2.5.0 and Compose 1.13.0 match this app; compileSdk rises to the required 37.2, with target/min SDK unchanged. The iOS app deployment floor rises to the required 15.5; Apple silicon simulator/device targets are retained. No Kotlin, Compose, AGP or JDK upgrade is required. Sources: [release](https://github.com/maplibre/maplibre-compose/releases/tag/v0.22.0), [platform requirements](https://maplibre.org/maplibre-compose/platform-setup/), [upstream version catalog](https://github.com/maplibre/maplibre-compose/blob/v0.22.0/gradle/libs.versions.toml).
+
+The public [OpenFreeMap Liberty style](https://openfreemap.org/quick_start/) supplies online vector tiles without an API key. Built-in MapLibre logo/attribution controls remain visible, including the style's OpenFreeMap/OpenMapTiles/OpenStreetMap attribution. Geoapify attribution for saved place data remains below the map. The backend Geoapify key is never embedded in the app. The public tile service requires internet and has no app-controlled availability guarantee; style failures show Retry map. Tile/style/glyph requests go directly from MapLibre to the tile service, independently of the REST client.
+
+Verified with JDK 21: `./gradlew.bat :androidApp:assembleDebug :composeApp:testAndroidHostTest --tests '*ActivityMapTest' --tests '*ActivitiesTest' :composeApp:compileCommonMainKotlinMetadata` passed (22 targeted tests). iOS compilation/rendering requires macOS/Xcode and remains unverified. No emulator interaction was performed.
+
+Manual check: restart the backend, sync Gradle and Run Android. Open a day with saved locations, switch to Map, pan/zoom, tap markers, use Show all and Choose activity, and check overlapping coordinates. Switch days and back to Plan; edit/move/delete a located activity and check Map again. Verify empty days, activities without locations, Refresh after another client's edit, offline/retry behavior, and pagination/partial labels on large days. Map interaction, attribution layout and renderer behavior on real Android/iOS devices remain pending. No commit or push was made.
+
+Markers are numbered 1..N in the backend's chronological startTime/id order among located activities, continuing across loaded map pages. The same number appears in Choose activity and the selected activity details. The selected marker changes color, grows, gains a thicker outline and draws above other markers; selection works both by tapping and through Choose activity. Numbers use the Liberty style's Noto Sans font. Selection changes layer filters/styles without rebuilding GeoJSON or requesting locations. Activities without locations do not consume map numbers.
+
+Numbered-marker verification: JDK 21, `./gradlew.bat :androidApp:assembleDebug :composeApp:testAndroidHostTest --tests '*ActivityMapTest' :composeApp:compileCommonMainKotlinMetadata` (five targeted tests, including GeoJSON numbering). Device rendering and iOS checks remain manual.
