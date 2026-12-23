@@ -8,7 +8,11 @@ data class TripActivity(val id: String, val date: String, val name: String, val 
 
 @Serializable
 data class CreateActivityRequest(val date: String, val name: String, val startTime: String, val notes: String? = null,
-    val location: ActivityLocation? = null, val durationMinutes: Int? = null, val category: ActivityCategory? = null, val link: String? = null)
+    val location: ActivityLocation? = null, val durationMinutes: Int? = null, val category: ActivityCategory? = null, val link: String? = null,
+    val incomingConnection: IncomingActivityConnection? = null)
+
+@Serializable
+data class IncomingActivityConnection(val sourceActivityId: String, val mode: TransportMode?)
 
 fun TripActivity.toCreateRequest(date: String = this.date) =
     CreateActivityRequest(date, name, startTime, notes, location, durationMinutes, category, link)

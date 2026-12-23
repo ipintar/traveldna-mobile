@@ -116,6 +116,23 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
         }
     }
 
+    suspend fun updateActivityConnection(tripId: String, sourceId: String, request: ActivityConnectionRequest) {
+        val response = client.put("$tripsUrl/$tripId/activities/$sourceId/connection") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        if (response.status.value != 204) throw TripApiException("Could not confirm the connection. Refresh locations and try again.")
+    }
+
+    suspend fun getActivityPredecessor(tripId: String, request: ActivityPredecessorRequest): ActivityPredecessor {
+        val response = client.post("$tripsUrl/$tripId/activities/previous-location") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        if (response.status.value != 200) throw TripApiException("Could not check the previous activity. Retry or save without changing travel.")
+        return response.body()
+    }
+
     suspend fun updateActivity(tripId: String, activityId: String, request: CreateActivityRequest): TripActivity {
         val response = client.put("$tripsUrl/$tripId/activities/$activityId") {
             contentType(ContentType.Application.Json)
@@ -125,6 +142,7 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
             200 -> return response.body()
             400 -> throw ActivityValidationException()
             404 -> throw ActivityNotFoundException()
+            409 -> throw ActivityOrderConflictException()
             else -> throw TripApiException("Could not confirm the update. Refresh and check the timeline.")
         }
     }
@@ -165,6 +183,7 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
             201 -> return response.body()
             400 -> throw ActivityValidationException()
             404 -> throw TripNotFoundException()
+            409 -> throw ActivityOrderConflictException()
             else -> throw TripApiException("Could not confirm the save. Refresh and check the timeline before submitting again.")
         }
     }
@@ -181,6 +200,8 @@ class TripDateConflictException : Exception("Some activities fall outside these 
 class ActivityNotFoundException : Exception("Activity no longer exists. Refresh the timeline.")
 
 class ActivityValidationException : Exception("Check the activity details and try again.")
+
+class ActivityOrderConflictException : Exception("The previous activity changed. Check incoming travel and choose again.")
 
 private fun HttpClientConfig<*>.configureTripsClient() {
     install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }

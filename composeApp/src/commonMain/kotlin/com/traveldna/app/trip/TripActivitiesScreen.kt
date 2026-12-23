@@ -91,7 +91,7 @@ internal fun TripActivitiesScreen(
     val copying = copyOpen && copyDraft?.date == date
     val formOpen = showForm || copying
     val busy = state.isLoading || state.isSaving
-    val canChange = state.hasLoaded && !busy && !pendingSave && !state.needsSaveReview && !state.notFound
+    val canChange = state.hasLoaded && !busy && !mapState.isSaving && !pendingSave && !state.needsSaveReview && !state.notFound
     val refresh: () -> Unit = {
         scope.launch {
             val id = editingId
@@ -125,11 +125,11 @@ internal fun TripActivitiesScreen(
                 copyOpen = false
                 if (!pendingSave && !state.needsSaveReview) { editingId = null; copyDraftJson = "" }
             } },
-            onSave = { name, time, notes, targetDate, location, duration, category, link ->
+            onSave = { name, time, notes, targetDate, location, duration, category, link, incoming ->
                 pendingSave = true
                 scope.launch {
-                    val saved = editingId?.let { store.update(it, name, time, notes, targetDate, location, duration, category, link) }
-                        ?: store.create(name, time, notes, location, duration, category, link)
+                    val saved = editingId?.let { store.update(it, name, time, notes, targetDate, location, duration, category, link, incoming) }
+                        ?: store.create(name, time, notes, location, duration, category, link, incoming)
                     pendingSave = false
                     if (saved) {
                         showForm = false; editingId = null; copyOpen = false; copyDraftJson = ""
@@ -198,7 +198,7 @@ internal fun TripActivitiesScreen(
                 }
             }
         }
-        item { TripDaySelector(days, date, onSelectDate, enabled = !formOpen && !state.isSaving && deletingId == null) }
+        item { TripDaySelector(days, date, onSelectDate, enabled = !formOpen && !state.isSaving && !mapState.isSaving && deletingId == null) }
         if (state.notFound) {
             item { Text("Trip not found. Return to My Trips to choose another trip.") }
         } else {
@@ -212,10 +212,10 @@ internal fun TripActivitiesScreen(
                         Text("+ Add activity")
                     }
                 }
-                TextButton(onClick = refresh, enabled = !busy, contentPadding = PaddingValues(0.dp)) { Text("Refresh") }
+                TextButton(onClick = refresh, enabled = !busy && !mapState.isSaving, contentPadding = PaddingValues(0.dp)) { Text("Refresh") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !mapVisible, onClick = { mapVisible = false }, label = { Text("Plan") })
-                    FilterChip(selected = mapVisible, onClick = { mapVisible = true }, label = { Text("Map") })
+                    FilterChip(selected = !mapVisible, enabled = !mapState.isSaving, onClick = { mapVisible = false }, label = { Text("Plan") })
+                    FilterChip(selected = mapVisible, enabled = !mapState.isSaving, onClick = { mapVisible = true }, label = { Text("Map") })
                 }
             }
             if (!formOpen) {
@@ -230,7 +230,12 @@ internal fun TripActivitiesScreen(
                     key(date) {
                         ActivityDayMap(mapState,
                             onRetry = { scope.launch { mapStore.refresh() } },
-                            onLoadMore = { scope.launch { mapStore.loadMore() } })
+                            onLoadMore = { scope.launch { mapStore.loadMore() } },
+                            enabled = canChange && !formOpen,
+                            onUpdateConnection = { source, target, mode ->
+                                if (store.state.value.isLoading || store.state.value.isSaving) false
+                                else mapStore.updateConnection(source, target, mode)
+                            })
                     }
                 }
             } else {

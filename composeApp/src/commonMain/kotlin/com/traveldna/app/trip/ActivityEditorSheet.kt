@@ -65,7 +65,7 @@ internal fun ActivityEditorSheet(
     pendingSave: Boolean,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, ActivityLocation?, Int?, ActivityCategory?, String?) -> Unit,
+    onSave: (String, String, String, String, ActivityLocation?, Int?, ActivityCategory?, String?, IncomingActivityConnection?) -> Unit,
 ) {
     val initial = initialActivity?.toCreateRequest() ?: initialCopy
     var name by rememberSaveable(editingId) { mutableStateOf(initial?.name.orEmpty()) }
@@ -89,6 +89,27 @@ internal fun ActivityEditorSheet(
     val needsReview = pendingSave || state.needsSaveReview
     val saving by rememberUpdatedState(state.isSaving)
     val scope = rememberCoroutineScope()
+    val predecessorStore = remember(api, scope, tripId) { ActivityPredecessorState(api, tripId, scope) }
+    val predecessorState by predecessorStore.state.collectAsState()
+    val predecessorRequest = if (location != null && validLocation && validDate &&
+        validateActivityForm("Activity", startTime, "").isValid)
+        ActivityPredecessorRequest(activityDate, startTime.trim(), editingId) else null
+    val predecessor = predecessorState.takeIf { it.request == predecessorRequest }
+    val previous = predecessor?.result?.previous
+    var travelSourceId by rememberSaveable(editingId) { mutableStateOf<String?>(null) }
+    var travelDate by rememberSaveable(editingId) { mutableStateOf<String?>(null) }
+    var travelModeName by rememberSaveable(editingId) { mutableStateOf<String?>(null) }
+    var travelMenuOpen by remember { mutableStateOf(false) }
+    val travelChanged = previous != null && previous.id == travelSourceId && travelDate == activityDate
+    val travelMode = if (travelChanged) travelModeName?.let(TransportMode::valueOf)
+        else previous?.let { savedIncomingMode(it, editingId) }
+    val incomingReady = predecessorRequest == null || predecessor?.result != null ||
+        (predecessor?.error != null && !travelChanged)
+    val incomingConnection = if (predecessorRequest != null && travelChanged)
+        IncomingActivityConnection(previous.id, travelMode) else null
+    LaunchedEffect(predecessorRequest, predecessorStore, state.saveError, state.reviewedActivity) {
+        predecessorStore.check(predecessorRequest)
+    }
     val overlapStore = remember(api, scope, tripId) { ActivityOverlapState(api, tripId, scope) }
     val overlaps by overlapStore.state.collectAsState()
     val parsedDuration = parseActivityDuration(duration)
@@ -185,6 +206,33 @@ internal fun ActivityEditorSheet(
             )
             PlaceLocationField(api, location, locationQuery, enabled = !busy,
                 onQueryChange = { locationQuery = it }, onSelect = { locationJson = Json.encodeToString(it) })
+            if (predecessorRequest != null) {
+                if (predecessor == null || predecessor.isLoading) Text("Checking previous activity…", style = MaterialTheme.typography.bodySmall)
+                predecessor?.error?.let { message ->
+                    Text(message, style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !busy, onClick = { predecessorStore.check(predecessorRequest) }) { Text("Retry previous activity") }
+                }
+                if (predecessor?.result?.ambiguous == true) Text(
+                    "Another located activity starts at this time. Choose a different time to set incoming travel here, or use Map after saving.",
+                    style = MaterialTheme.typography.bodySmall)
+                if (previous != null) {
+                    Text("From ${previous.name} → ${name.trim().ifEmpty { "this activity" }}", style = MaterialTheme.typography.bodySmall)
+                    Box(Modifier.fillMaxWidth()) {
+                        OutlinedButton(enabled = !busy, onClick = { travelMenuOpen = true }, modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)) {
+                            Text("Travel from previous · ${travelMode?.label ?: "Not specified"}", Modifier.weight(1f))
+                            Text("▾")
+                        }
+                        DropdownMenu(expanded = travelMenuOpen && !busy, onDismissRequest = { travelMenuOpen = false }) {
+                            for (mode in listOf(null) + TransportMode.entries) {
+                                DropdownMenuItem(text = { Text(mode?.label ?: "Not specified") }, onClick = {
+                                    travelSourceId = previous.id; travelDate = activityDate; travelModeName = mode?.name; travelMenuOpen = false
+                                })
+                            }
+                        }
+                    }
+                }
+            }
             OutlinedTextField(
                 value = link, onValueChange = { link = it }, label = { Text("Link (optional)") },
                 placeholder = { Text("https://…") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -212,10 +260,10 @@ internal fun ActivityEditorSheet(
                 }
             }
             if (state.isSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Button(enabled = !busy && !needsReview && !state.reviewedActivityMissing && state.hasLoaded && !state.notFound && validDate && validLocation && overlapReady, onClick = {
+            Button(enabled = !busy && !needsReview && !state.reviewedActivityMissing && state.hasLoaded && !state.notFound && validDate && validLocation && overlapReady && incomingReady, onClick = {
                 attempted = true
                 if (validLocation && validDate && validateActivityForm(name, startTime, notes, duration, link).isValid)
-                    onSave(name, startTime, notes, activityDate, location, parsedDuration, category, normalizedActivityLink(link))
+                    onSave(name, startTime, notes, activityDate, location, parsedDuration, category, normalizedActivityLink(link), incomingConnection)
             }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Text(if (state.isSaving) "Saving…" else if (currentOverlaps?.error != null) "Save without checking"
                     else if (!currentOverlaps?.items.isNullOrEmpty()) "Save anyway"

@@ -79,20 +79,22 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
     }
 
     suspend fun create(name: String, startTime: String, notes: String, location: ActivityLocation? = null,
-        durationMinutes: Int? = null, category: ActivityCategory? = null, link: String? = null): Boolean {
+        durationMinutes: Int? = null, category: ActivityCategory? = null, link: String? = null,
+        incomingConnection: IncomingActivityConnection? = null): Boolean {
         if (!validateActivityForm(name, startTime, notes).isValid || !validActivityLocation(location) || !validActivityDuration(durationMinutes) || !validActivityLink(link)) return false
         return mutate("Activity saved.") {
-            api.createActivity(tripId, request(name, startTime, notes, location, durationMinutes, category, link))
+            api.createActivity(tripId, request(name, startTime, notes, location, durationMinutes, category, link, incomingConnection))
         }
     }
 
     suspend fun update(id: String, name: String, startTime: String, notes: String, targetDate: String = date, location: ActivityLocation? = null,
-        durationMinutes: Int? = null, category: ActivityCategory? = null, link: String? = null): Boolean {
+        durationMinutes: Int? = null, category: ActivityCategory? = null, link: String? = null,
+        incomingConnection: IncomingActivityConnection? = null): Boolean {
         if (!validateActivityForm(name, startTime, notes).isValid || !validActivityLocation(location) || !validActivityDuration(durationMinutes) || !validActivityLink(link)) return false
         if (runCatching { LocalDate.parse(targetDate).toString() }.getOrNull() != targetDate) return false
         return mutate(if (targetDate == date) "Activity updated." else "Activity moved.", refreshAfter = targetDate == date,
             updateId = id) {
-            val updated = api.updateActivity(tripId, id, request(name, startTime, notes, location, durationMinutes, category, link).copy(date = targetDate))
+            val updated = api.updateActivity(tripId, id, request(name, startTime, notes, location, durationMinutes, category, link, incomingConnection).copy(date = targetDate))
             require(updated.id == id && updated.date == targetDate && validActivityLocation(updated.location) && validActivityDuration(updated.durationMinutes) && validActivityLink(updated.link))
             mutableState.update { current ->
                 if (targetDate == date) current.copy(items = current.items.map { if (it.id == id) updated else it }
@@ -137,8 +139,8 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
     }
 
     private fun request(name: String, startTime: String, notes: String, location: ActivityLocation?,
-        durationMinutes: Int?, category: ActivityCategory?, link: String?) =
-        CreateActivityRequest(date, name.trim(), startTime.trim(), notes.trim().ifBlank { null }, location, durationMinutes, category, normalizedActivityLink(link))
+        durationMinutes: Int?, category: ActivityCategory?, link: String?, incomingConnection: IncomingActivityConnection?) =
+        CreateActivityRequest(date, name.trim(), startTime.trim(), notes.trim().ifBlank { null }, location, durationMinutes, category, normalizedActivityLink(link), incomingConnection)
 
     private suspend fun mutate(message: String, refreshAfter: Boolean = true, updateId: String? = null,
         action: suspend () -> Unit): Boolean {
@@ -165,6 +167,8 @@ class ActivitiesState(private val api: TripsApi, private val tripId: String, pri
             fetchPage(0)
             mutableState.update { it.copy(saveError = "Activity no longer exists. Cancel editing and check the timeline.") }
         } catch (error: ActivityValidationException) {
+            mutableState.update { it.copy(saveError = error.message) }
+        } catch (error: ActivityOrderConflictException) {
             mutableState.update { it.copy(saveError = error.message) }
         } catch (_: Exception) {
             pendingUpdateId = updateId
