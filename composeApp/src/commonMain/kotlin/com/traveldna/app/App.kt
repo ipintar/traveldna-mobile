@@ -16,11 +16,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.traveldna.app.trip.TripsScreen
+import com.traveldna.app.auth.AuthConfiguration
+import com.traveldna.app.auth.SessionStorage
+import com.traveldna.app.auth.AccountScreen
+import com.traveldna.app.auth.AuthState
 
 @Composable
 fun App(
     apiBaseUrl: String? = null,
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
+    authConfiguration: AuthConfiguration? = null,
+    sessionStorage: SessionStorage? = null,
+    authController: AuthState? = null,
 ) {
     MaterialTheme(
         colorScheme = lightColorScheme(
@@ -44,13 +51,11 @@ fun App(
                     AppHeading()
                     Text("My Trips", style = MaterialTheme.typography.headlineSmall)
                     Text("Trip sync is unavailable.")
+                } else if (authConfiguration?.valid != true || sessionStorage == null) {
+                    AppHeading()
+                    Text("Configure the Supabase project URL and publishable key to enable sign in.")
                 } else {
-                    TripsScreen(
-                        apiBaseUrl,
-                        modifier = Modifier.weight(1f),
-                        backHandler = backHandler,
-                        listHeader = { AppHeading() },
-                    )
+                    AccountScreen(apiBaseUrl, authConfiguration, sessionStorage, Modifier.weight(1f), backHandler, authController) { AppHeading() }
                 }
             }
         }

@@ -189,7 +189,7 @@ class TripEditStateTest {
     fun updatesCachedTripListAndItsOrderWithoutAnotherRequest() = runTest {
         var gets = 0
         val other = """{"id":"trip-2","name":"Earlier","startDate":"2027-05-13","endDate":"2027-05-13"}"""
-        val api = TripsApi("http://localhost", MockEngine { gets++; respond("[$other,$original]", headers = headers) })
+        val api = TripsApi("http://localhost", MockEngine { gets++; respond(tripPageJson("[$other,$original]"), headers = headers) })
         try {
             val store = TripsState(api)
             store.refresh()

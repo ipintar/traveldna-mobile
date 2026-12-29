@@ -28,17 +28,17 @@ class TripsApiTest {
         val api = TripsApi("http://localhost:8080/", MockEngine { request ->
             assertEquals("/api/trips", request.url.encodedPath)
             assertEquals(HttpMethod.Get, request.method)
-            respond("[${tripJson.dropLast(1)},\"extra\":true}]", headers = jsonHeaders)
+            respond(tripPageJson("[${tripJson.dropLast(1)},\"extra\":true}]"), headers = jsonHeaders)
         })
         try {
-            assertEquals("Zagreb", api.getTrips().single().name)
+            assertEquals("Zagreb", api.getTripPage().items.single().name)
         } finally { api.close() }
     }
 
     @Test
     fun savesJsonAndUpdatesTheListFromTheServerResponse() = runTest {
         val api = TripsApi("http://localhost:8080", MockEngine { request ->
-            if (request.method == HttpMethod.Get) respond("[]", headers = jsonHeaders)
+            if (request.method == HttpMethod.Get) respond(tripPageJson("[]"), headers = jsonHeaders)
             else {
                 assertEquals("/api/trips", request.url.encodedPath)
                 assertContains(request.body.toByteArray().decodeToString(), "\"name\":\"Zagreb\"")
@@ -59,7 +59,7 @@ class TripsApiTest {
         var fail = false
         val api = TripsApi("http://localhost:8080", MockEngine {
             if (fail) respond("Internal database details", HttpStatusCode.InternalServerError)
-            else respond("[$tripJson]", headers = jsonHeaders)
+            else respond(tripPageJson("[$tripJson]"), headers = jsonHeaders)
         })
         try {
             val store = TripsState(api)
@@ -79,7 +79,7 @@ class TripsApiTest {
     fun rejectsBadInputLocallyAndDisplaysServerValidationFailure() = runTest {
         var posts = 0
         val api = TripsApi("http://localhost:8080", MockEngine { request ->
-            if (request.method == HttpMethod.Get) respond("[]", headers = jsonHeaders)
+            if (request.method == HttpMethod.Get) respond(tripPageJson("[]"), headers = jsonHeaders)
             else {
                 posts++
                 respond("{}", HttpStatusCode.BadRequest, jsonHeaders)
@@ -107,7 +107,7 @@ class TripsApiTest {
         val api = TripsApi("http://localhost:8080", MockEngine { request ->
             if (request.method == HttpMethod.Get) {
                 gets++
-                respond("[]", headers = jsonHeaders)
+                respond(tripPageJson("[]"), headers = jsonHeaders)
             } else {
                 posts++
                 entered.complete(Unit)

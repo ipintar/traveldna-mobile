@@ -12,6 +12,9 @@ data class TripsUiState(
     val isSaving: Boolean = false,
     val loadError: String? = null,
     val saveError: String? = null,
+    val page: Int = -1,
+    val hasNext: Boolean = false,
+    val totalElements: Long = 0,
 )
 
 class TripsState(private val api: TripsApi) {
@@ -21,11 +24,23 @@ class TripsState(private val api: TripsApi) {
 
     suspend fun refresh() {
         if (state.value.isLoading || state.value.isSaving) return
+        fetchPage(0)
+    }
+
+    suspend fun loadMore() {
+        if (state.value.isLoading || state.value.isSaving || !state.value.hasNext) return
+        fetchPage(state.value.page + 1)
+    }
+
+    private suspend fun fetchPage(page: Int) {
         removedDuringRefresh.clear()
         mutableState.update { it.copy(isLoading = true, loadError = null) }
         try {
-            val trips = api.getTrips()
-            mutableState.update { it.copy(trips = trips.filterNot { trip -> trip.id in removedDuringRefresh }, hasLoaded = true) }
+            val result = api.getTripPage(page)
+            require(result.page == page && result.items.size <= 100 && result.size in 1..100)
+            mutableState.update { it.copy(trips = ((if (page == 0) emptyList() else it.trips) + result.items)
+                .filterNot { trip -> trip.id in removedDuringRefresh }.distinctBy(Trip::id), hasLoaded = true,
+                page = page, hasNext = result.hasNext, totalElements = result.totalElements) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

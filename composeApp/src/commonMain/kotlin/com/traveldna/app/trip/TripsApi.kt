@@ -15,9 +15,13 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
+import com.traveldna.app.auth.ApiSession
+import io.ktor.client.plugins.HttpSend
+import io.ktor.client.plugins.plugin
+import io.ktor.http.HttpHeaders
 import kotlinx.serialization.json.Json
 
-class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
+class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val session: ApiSession? = null) {
     private val tripsUrl = "${baseUrl.trimEnd('/')}/api/trips"
     private val client = if (engine == null) {
         HttpClient { configureTripsClient() }
@@ -25,8 +29,21 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null) {
         HttpClient(engine) { configureTripsClient() }
     }
 
-    suspend fun getTrips(): List<Trip> {
-        val response = client.get(tripsUrl)
+    init {
+        if (session != null) client.plugin(HttpSend).intercept { request ->
+            val token = session.accessToken()
+            request.headers[HttpHeaders.Authorization] = "Bearer $token"
+            val call = execute(request)
+            if (call.response.status.value == 401) {
+                session.rejected(token)
+                throw TripApiException("Your session is no longer accepted. Sign in again.")
+            }
+            call
+        }
+    }
+
+    suspend fun getTripPage(page: Int = 0): TripPage {
+        val response = client.get(tripsUrl) { parameter("page", page); parameter("size", 20) }
         if (response.status.value != 200) throw TripApiException("Could not load trips. Please try again.")
         return response.body()
     }
@@ -204,6 +221,7 @@ class ActivityValidationException : Exception("Check the activity details and tr
 class ActivityOrderConflictException : Exception("The previous activity changed. Check incoming travel and choose again.")
 
 private fun HttpClientConfig<*>.configureTripsClient() {
+    followRedirects = false
     install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
     install(HttpTimeout) {
         requestTimeoutMillis = 15_000

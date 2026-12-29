@@ -176,7 +176,7 @@ class TripDeleteStateTest {
     @Test
     fun removalUpdatesCacheWithoutLosingOtherTrips() = runTest {
         val other = trip.replace("trip-1", "trip-2")
-        val api = TripsApi("http://localhost", MockEngine { respond("[$trip,$other]", headers = headers) })
+        val api = TripsApi("http://localhost", MockEngine { respond(tripPageJson("[$trip,$other]"), headers = headers) })
         try {
             val store = TripsState(api)
             store.refresh()
@@ -194,7 +194,7 @@ class TripDeleteStateTest {
         val api = TripsApi("http://localhost", MockEngine {
             entered.complete(Unit)
             finish.await()
-            respond("[$trip]", headers = headers)
+            respond(tripPageJson("[$trip]"), headers = headers)
         })
         try {
             val store = TripsState(api)

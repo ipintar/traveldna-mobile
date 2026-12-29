@@ -13,6 +13,8 @@ android-targetSdk = "37"
 android-minSdk = "24"
 
 [libraries]
+supabase-auth = { module = "io.github.jan-tennert.supabase:auth-kt", version = "3.9.0" }
+desugar-jdk = { module = "com.android.tools:desugar_jdk_libs", version = "2.1.5" }
 maplibre-compose = { module = "org.maplibre.compose:maplibre-compose", version = "0.22.0" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose" }

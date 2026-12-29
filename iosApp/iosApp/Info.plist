@@ -2,6 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>TravelDnaApiBaseUrl</key><string>$(TRAVELDNA_API_BASE_URL)</string>
+    <key>SupabaseUrl</key><string>$(SUPABASE_URL)</string>
+    <key>SupabasePublishableKey</key><string>$(SUPABASE_PUBLISHABLE_KEY)</string>
     <key>CFBundleDisplayName</key><string>TravelDNA</string>
     <key>CADisableMinimumFrameDurationOnPhone</key><true/>
     <key>UILaunchScreen</key><dict/>

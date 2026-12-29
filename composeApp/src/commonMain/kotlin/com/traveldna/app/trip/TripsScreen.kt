@@ -33,8 +33,9 @@ fun TripsScreen(
     modifier: Modifier = Modifier,
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     listHeader: @Composable () -> Unit = {},
+    session: com.traveldna.app.auth.ApiSession? = null,
 ) {
-    val api = remember(apiBaseUrl) { TripsApi(apiBaseUrl) }
+    val api = remember(apiBaseUrl, session) { TripsApi(apiBaseUrl, session = session) }
     val store = remember(api) { TripsState(api) }
     var selectedTripId by rememberSaveable(apiBaseUrl) { mutableStateOf<String?>(null) }
     var selectedDate by rememberSaveable(selectedTripId) { mutableStateOf<String?>(null) }
@@ -158,6 +159,9 @@ private fun TripsList(store: TripsState, onOpenTrip: (String) -> Unit, modifier:
                     Text("${trip.startDate} – ${trip.endDate}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+        }
+        if (state.hasNext) item {
+            TextButton(enabled = !busy, onClick = { scope.launch { store.loadMore() } }) { Text("Load more trips") }
         }
     }
 }

@@ -21,6 +21,8 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "API_BASE_URL", apiBaseUrl.orElse("").get().asBuildConfigString())
+        buildConfigField("String", "SUPABASE_URL", providers.gradleProperty("traveldna.supabaseUrl").orElse("").get().asBuildConfigString())
+        buildConfigField("String", "SUPABASE_KEY", providers.gradleProperty("traveldna.supabasePublishableKey").orElse("").get().asBuildConfigString())
     }
     buildTypes {
         debug {
@@ -33,12 +35,14 @@ android {
         buildConfig = true
     }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar.jdk)
     implementation(project(":composeApp"))
     implementation(libs.androidx.activity.compose)
 }

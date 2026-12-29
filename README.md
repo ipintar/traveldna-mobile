@@ -1,5 +1,7 @@
 # TravelDNA Mobile
 
+Sign-in is now required before loading trips. See [Supabase Auth setup](#supabase-auth-setup) to configure the development project and two test accounts. The backend still uses local PostgreSQL.
+
 Android-first travel planning app built with Kotlin Multiplatform and a shared Compose UI for Android/iOS. The companion Java API is maintained separately in [traveldna-backend](https://github.com/ipintar/traveldna-backend).
 
 ## Stack
@@ -16,6 +18,8 @@ Android-first travel planning app built with Kotlin Multiplatform and a shared C
 | kotlinx.serialization | 1.13.0 |
 | Coroutines | 1.11.0 |
 | kotlinx-datetime | 0.8.0 |
+| Supabase Kotlin Auth | 3.9.0 |
+| Android core-library desugaring | 2.1.5 |
 | MapLibre Compose (approved beta) | 0.22.0 |
 
 Versions are centralized in gradle/libs.versions.toml, except for the Wrapper. Kotlin/Compose/AGP/Gradle versions follow the official compatibility matrix; datetime validates actual calendar dates. OkHttp is the Android HTTP engine, Darwin is available for future iOS integration. Sources: [KMP compatibility](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html), [Compose compatibility](https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html), [Ktor releases](https://ktor.io/docs/releases.html), [serialization](https://github.com/Kotlin/kotlinx.serialization/releases), [Coroutines](https://github.com/Kotlin/kotlinx.coroutines/releases), [datetime](https://github.com/Kotlin/kotlinx-datetime/releases).
@@ -226,3 +230,34 @@ For new activities at the exact same start time as another located activity, inc
 JDK 21 verification passed: `./gradlew.bat :androidApp:assembleDebug :composeApp:testAndroidHostTest --tests '*ActivityPredecessorTest' --tests '*ActivityConnectionsTest' --tests '*ActivitiesTest' --tests '*ActivityMoveStateTest' --tests '*ActivityDuplicateTest' :composeApp:compileCommonMainKotlinMetadata` (36 targeted tests). The full suite was not rerun. Android form/rendering and iOS compilation/device checks remain manual.
 
 Manual check: restart the updated backend (V7 if not yet applied), then Run Android. Create an 08:00 located activity and another at 09:00; select a location for the latter and choose Travel from previous → Bus before saving. Confirm the mode on Map and after reopening Edit. Change it, clear with Not specified, and save a notes-only edit without changing it. Move/change time and confirm the predecessor label updates. Check a first activity, no location, equal-time new activity, duplication, cancellation, and a concurrent inserted predecessor. No additional map changes are planned after this enhancement; prioritize core MVP features next.
+
+## Supabase Auth setup
+
+The first account slice supports email/password sign-in, persistent session restoration/automatic refresh and device sign-out. Accounts are created administratively in Supabase for now; signup, email confirmation flows, password recovery, profiles, groups and realtime remain separate steps. The Java backend and local PostgreSQL remain the data API/database; no cloud database migration or Render deployment is performed.
+
+1. Follow the backend README to create a development Supabase project, enable Email/password sign-in, keep anonymous sign-ins disabled, and use an active asymmetric signing key (ES256/RS256). Create two confirmed test accounts under Authentication > Users. Do not send passwords, secret keys or tokens in chat.
+2. Obtain the project HTTPS URL and its **publishable** `sb_publishable_...` key from the project's Connect/API Keys settings. Do not use a secret/service-role key, JWT signing secret or database password in the app. Add these entries to your local **user** Gradle properties (`%USERPROFILE%\.gradle\gradle.properties`), preserving existing settings:
+
+```properties
+traveldna.supabaseUrl=https://YOUR-PROJECT.supabase.co
+traveldna.supabasePublishableKey=sb_publishable_YOUR-KEY
+```
+
+3. Configure the backend's ignored `.env` with the same `SUPABASE_URL`, preserving its database/Geoapify settings, then restart it normally for V8. Gradle Sync and a full Android Run are required for new BuildConfig values/dependencies. Missing mobile configuration shows a setup message; there is no unauthenticated trips fallback.
+4. Sign in as account A, create a trip, sign out, then sign in as account B. B must see only B's trips. Reopen/restart to verify session restoration. Wrong credentials and offline failures keep the sign-in form recoverable.
+
+Existing local trips are preserved but unassigned/invisible after V8. To adopt them, copy your chosen test account's UUID from Supabase Users and run the explicit local ownership UPDATE in the backend README. This was not executed automatically. New trips receive their owner on the server, never from mobile request fields.
+
+Supabase Auth 3.9.0 is a stable pinned release compatible with the existing Kotlin 2.5.0/Ktor 3.6.2/coroutines 1.11.0 stack. Only auth-kt is added. Core-library desugaring 2.1.5 keeps Android minSdk 24 as required by the SDK's Java-time usage. Kotlin, Compose, AGP, target/compile SDK and JDK versions are unchanged. Sources: [SDK release](https://github.com/supabase-community/supabase-kt/releases/tag/3.9.0), [installation/Android requirements](https://supabase.com/docs/reference/kotlin/installing), [publishable key guidance](https://supabase.com/docs/guides/getting-started/api-keys).
+
+`AuthState` uses the SDK's session flow/refresh behavior with logging disabled and bounded requests. It exposes only UI identity/status; an ApiSession bound to that user and login generation supplies a fresh token for each backend request. A rejected token clears only its matching current session; late responses from another user/generation cannot sign out a new account. Backend writes are never automatically retried after 401. API redirects are disabled, and only the Java API client receives Bearer headers; tile providers, links and Geoapify URLs do not receive them.
+
+Session serialization is behind the SDK SessionManager interface. Android stores authenticated AES-GCM ciphertext in noBackupFilesDir using a non-exportable Android Keystore key; iOS uses device-only Keychain generic-password items. Storage is scoped to the Supabase project. There is no plaintext preferences fallback. Password input uses a non-saveable secure text state and is cleared on submission; passwords are not stored. Corrupt Android credentials are discarded; corrupt session JSON is cleared. Logout immediately removes private UI, blocks later credential writes, clears persisted credentials even on network failure, and invalidates old API scopes. Token refresh keeps the current trip UI while valid; session failure/sign-out/account switch disposes user-scoped API clients, pending work, trip lists and forms. A signed access JWT can remain valid until expiry on the server after logout; offline logout cannot guarantee remote refresh-token revocation.
+
+The trips API now returns an owner-filtered page (size 20, server max 100). Load more trips explicitly appends a page with ID deduplication. No unbounded full-list request is sent on sign-in. Existing trip/activity mutations and selected-day paging remain in place.
+
+Android retains the authentication controller in an Activity ViewModel across configuration changes. Session persistence still handles process restarts; disposing a controller does not delete the saved session.
+
+Verified with JDK 21: `./gradlew.bat --offline :androidApp:assembleDebug :composeApp:testAndroidHostTest --tests '*AuthTest' --tests '*TripsApiTest' --tests '*TripDeleteStateTest' --tests '*TripEditStateTest' :composeApp:compileCommonMainKotlinMetadata` passed (26 targeted tests). Coverage includes stored-session restoration, offline logout, late responses after account switching, Bearer headers without write retries, and paginated trip loading. Native secure-storage behavior and real Supabase authentication require device testing.
+
+For iOS, the wrapper reads the `TRAVELDNA_API_BASE_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` user-defined Xcode build settings through Info.plist. Set the API base URL to HTTPS. The Keychain implementation and SDK linking require macOS/Xcode compilation and device testing; neither was available on Windows. The Android emulator is left to the developer. Real Supabase login/refresh/sign-out remain unverified until the development project is configured.
