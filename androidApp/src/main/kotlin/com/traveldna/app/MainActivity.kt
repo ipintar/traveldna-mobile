@@ -3,6 +3,7 @@ package com.traveldna.app
 import android.os.Bundle
 import android.os.Build
 import android.content.pm.PackageManager
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -20,6 +21,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        receiveAccountLink(intent)
         enableEdgeToEdge()
         val localServer = URI(BuildConfig.API_BASE_URL).host in setOf("10.0.2.2", "localhost", "127.0.0.1")
         if (BuildConfig.DEBUG && Build.VERSION.SDK_INT >= 37 && localServer
@@ -29,6 +31,18 @@ class MainActivity : ComponentActivity() {
         } else {
             showApp(true)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        receiveAccountLink(intent)
+    }
+
+    private fun receiveAccountLink(incoming: Intent) {
+        val url = incoming.dataString ?: return
+        incoming.data = null
+        account.auth?.openEmailLink(url)
     }
 
     private fun showApp(canConnect: Boolean) {

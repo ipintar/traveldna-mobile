@@ -6,6 +6,11 @@
     <key>SupabaseUrl</key><string>$(SUPABASE_URL)</string>
     <key>SupabasePublishableKey</key><string>$(SUPABASE_PUBLISHABLE_KEY)</string>
     <key>CFBundleDisplayName</key><string>TravelDNA</string>
+    <key>CFBundleURLTypes</key>
+    <array><dict>
+        <key>CFBundleURLName</key><string>com.traveldna.app.auth</string>
+        <key>CFBundleURLSchemes</key><array><string>traveldna</string></array>
+    </dict></array>
     <key>CADisableMinimumFrameDurationOnPhone</key><true/>
     <key>UILaunchScreen</key><dict/>
     <key>UISupportedInterfaceOrientations</key>
