@@ -72,7 +72,7 @@ internal fun ActivityScheduleFields(
     )
     Box(Modifier.fillMaxWidth()) {
         OutlinedTextField(
-            value = duration, onValueChange = onDurationChange, label = { Text("Duration in minutes (optional)") },
+            value = duration, onValueChange = onDurationChange, label = { Text("Duration (minutes)") },
             placeholder = { Text("90") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
             enabled = enabled, shape = RoundedCornerShape(12.dp),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
@@ -80,7 +80,7 @@ internal fun ActivityScheduleFields(
             supportingText = {
                 val end = activityEndTime(startTime.trim(), parseActivityDuration(duration))
                 Text(durationError ?: if (end != null) "Ends at ${end.time}${if (end.nextDay) " (+1 day)" else ""}"
-                    else "Choose a duration or enter 1 to 1440 minutes.")
+                    else "Optional · Choose a duration or enter minutes.")
             },
             trailingIcon = {
                 IconButton(enabled = enabled, onClick = { focus.clearFocus(); keyboard?.hide(); durationMenuOpen = true },

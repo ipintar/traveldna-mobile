@@ -137,7 +137,8 @@ internal fun ActivityEditorSheet(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(if (editingId != null) "Edit activity" else if (initialCopy != null) "Duplicate activity" else "New activity",
                         style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
-                    Text(displayDate(selectedDay), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Plan your day · ${displayDate(selectedDay)}", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(enabled = !state.isSaving, onClick = onDismiss,
                     modifier = Modifier.semantics { contentDescription = "Close activity form" }) {
@@ -200,6 +201,7 @@ internal fun ActivityEditorSheet(
             }
             OutlinedTextField(
                 value = notes, onValueChange = { notes = it }, label = { Text("Notes (optional)") },
+                placeholder = { Text("What would you like to remember?") },
                 modifier = Modifier.fillMaxWidth(), enabled = !state.isSaving, minLines = 3, maxLines = 5,
                 shape = RoundedCornerShape(12.dp), isError = errors.notes != null,
                 supportingText = if (errors.notes != null) { { Text(errors.notes) } } else null,

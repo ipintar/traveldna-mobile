@@ -2,7 +2,6 @@ package com.traveldna.app.trip
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,11 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -190,10 +188,14 @@ internal fun TripActivitiesScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 TripPhotoPlaceholder()
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("YOUR ITINERARY", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary)
                     Text(trip.name, style = MaterialTheme.typography.headlineLarge,
                         fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
-                    Text("${displayDate(days.start)} – ${displayDate(days.end)} · ${days.count} ${if (days.count == 1) "day" else "days"}",
+                    Text((if (days.start == days.end) displayDate(days.start)
+                        else "${displayDate(days.start)} – ${displayDate(days.end)}") +
+                        " · ${days.count} ${if (days.count == 1) "day" else "days"}",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -205,17 +207,23 @@ internal fun TripActivitiesScreen(
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Daily plan", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
-                        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Daily plan", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(displayDate(days.selectionOrFirst(date)), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Button(onClick = { store.clearReview(); editingId = null; copyOpen = false; copyDraftJson = ""; showForm = true }, enabled = canChange,
                         shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
                         Text("+ Add activity")
                     }
                 }
-                TextButton(onClick = refresh, enabled = !busy && !mapState.isSaving, contentPadding = PaddingValues(0.dp)) { Text("Refresh") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !mapVisible, enabled = !mapState.isSaving, onClick = { mapVisible = false }, label = { Text("Plan") })
-                    FilterChip(selected = mapVisible, enabled = !mapState.isSaving, onClick = { mapVisible = true }, label = { Text("Map") })
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
+                        selected = !mapVisible, enabled = !mapState.isSaving, onClick = { mapVisible = false }, label = { Text("Timeline") })
+                    FilterChip(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
+                        selected = mapVisible, enabled = !mapState.isSaving, onClick = { mapVisible = true }, label = { Text("Map") })
+                    TextButton(onClick = refresh, enabled = !busy && !mapState.isSaving) { Text("Refresh") }
                 }
             }
             if (!formOpen) {
@@ -246,7 +254,7 @@ internal fun TripActivitiesScreen(
                 } }
                 if (state.hasLoaded && !state.isLoading && state.error == null && state.items.isEmpty()) item {
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Your day is open", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
                             Text("Add your first activity to start planning.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -262,7 +270,8 @@ internal fun TripActivitiesScreen(
                         onDelete = { deletingId = activity.id; deletingName = activity.name })
                 }
                 if (state.hasNext) item {
-                    TextButton(enabled = !busy && state.failedPage == null, onClick = { scope.launch { store.loadMore() } }) { Text("Load more") }
+                    TextButton(modifier = Modifier.fillMaxWidth(), enabled = !busy && state.failedPage == null,
+                        onClick = { scope.launch { store.loadMore() } }) { Text("Load more activities") }
                 }
                 if (state.items.any { it.location != null }) item { PlaceAttribution() }
             }
@@ -277,24 +286,8 @@ private fun ActivitiesEffect(store: ActivitiesState) {
 
 @Composable
 private fun TripPhotoPlaceholder() {
-    val color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-    Box(Modifier.fillMaxWidth().aspectRatio(2.6f)
-        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f), RoundedCornerShape(20.dp)),
-        contentAlignment = Alignment.Center) {
-        Canvas(Modifier.matchParentSize()) {
-            val landscape = Path().apply {
-                moveTo(0f, size.height * 0.85f)
-                lineTo(size.width * 0.28f, size.height * 0.3f)
-                lineTo(size.width * 0.52f, size.height * 0.76f)
-                lineTo(size.width * 0.73f, size.height * 0.42f)
-                lineTo(size.width, size.height * 0.85f)
-            }
-            drawPath(landscape, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
-            drawCircle(color, radius = 8.dp.toPx(), center = Offset(size.width * 0.8f, size.height * 0.25f))
-        }
-        Text("Destination photo", style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp)).padding(8.dp))
+    Box(Modifier.fillMaxWidth().aspectRatio(2.6f).clip(RoundedCornerShape(24.dp))) {
+        TripCoverPlaceholder(Modifier.matchParentSize())
     }
 }
 
@@ -308,8 +301,9 @@ private fun TimelineActivity(
     var mapOpenFailed by remember(activity.id, activity.location) { mutableStateOf(false) }
     var linkOpenFailed by remember(activity.id, activity.link) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.width(52.dp).padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(activity.startTime, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Column(Modifier.width(56.dp).padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(activity.startTime, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary)
             activityEndTime(activity.startTime, activity.durationMinutes)?.let { end ->
                 Text("–${end.time}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (end.nextDay) Text("+1 day", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -317,13 +311,13 @@ private fun TimelineActivity(
         }
         Canvas(Modifier.width(10.dp).fillMaxHeight()) {
             val marker = Offset(size.width / 2, 27.dp.toPx())
-            if (hasNext) drawLine(color.copy(alpha = 0.35f), marker,
-                Offset(marker.x, size.height + 16.dp.toPx() + marker.y), 1.dp.toPx())
+            if (hasNext) drawLine(color.copy(alpha = 0.2f), marker,
+                Offset(marker.x, size.height + 16.dp.toPx() + marker.y), 2.dp.toPx())
+            drawCircle(color.copy(alpha = 0.14f), radius = 5.dp.toPx(), center = marker)
             drawCircle(color, radius = 4.dp.toPx(), center = marker)
         }
-        Card(Modifier.weight(1f), shape = RoundedCornerShape(16.dp),
+        Card(Modifier.weight(1f), shape = RoundedCornerShape(20.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Row(Modifier.padding(start = 16.dp, top = 4.dp, end = 2.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -338,10 +332,10 @@ private fun TimelineActivity(
                         color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     activity.location?.let { location ->
                         Text(location.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                        Text(location.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(location.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    activity.notes?.let { Text(it, style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    activity.notes?.let { ActivityNotes(it) }
                     if (mapOpenFailed) Text("Could not open maps. Check that a maps app or browser is available, then try again.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     if (linkOpenFailed) Text("Could not open the link. Check that a browser is available, then try again.",
@@ -374,5 +368,17 @@ private fun TimelineActivity(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ActivityNotes(notes: String) {
+    var expanded by rememberSaveable(notes) { mutableStateOf(false) }
+    var truncated by remember(notes) { mutableStateOf(false) }
+    Text(notes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow })
+    if (truncated || expanded) TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
+        Text(if (expanded) "Show less" else "Read notes", style = MaterialTheme.typography.labelMedium)
     }
 }

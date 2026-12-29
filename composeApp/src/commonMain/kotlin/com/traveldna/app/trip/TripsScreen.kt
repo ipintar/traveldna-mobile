@@ -5,9 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -23,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -72,18 +76,26 @@ private fun TripsList(store: TripsState, onOpenTrip: (String) -> Unit, modifier:
     val errors = if (attempted) validateTripForm(name, startDate, endDate) else TripFormErrors()
     val busy = state.isLoading || state.isSaving
 
-    LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    LazyColumn(modifier = modifier, contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item {
-            Text("My Trips", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = !busy && state.hasLoaded && !showForm, onClick = {
-                    attempted = false
-                    store.clearSaveError()
-                    showForm = true
-                }) { Text("New trip") }
-                TextButton(enabled = !busy, onClick = { scope.launch { store.refresh() } }) {
-                    Text("Refresh")
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text("My trips", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text("Your plans, all in one place.",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(enabled = !busy, onClick = { scope.launch { store.refresh() } }) { Text("Refresh") }
                 }
+                Button(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                    enabled = !busy && state.hasLoaded && !showForm, onClick = {
+                        attempted = false
+                        store.clearSaveError()
+                        showForm = true
+                    }) { Text("+  New trip", style = MaterialTheme.typography.labelLarge) }
             }
         }
         if (state.isLoading) {
@@ -100,17 +112,22 @@ private fun TripsList(store: TripsState, onOpenTrip: (String) -> Unit, modifier:
         }
         if (showForm) {
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("New trip", style = MaterialTheme.typography.titleLarge)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Start something memorable", style = MaterialTheme.typography.headlineSmall)
+                            Text("Give your trip a name and choose when to go.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         OutlinedTextField(
                             value = name, onValueChange = { name = it }, label = { Text("Trip name") },
                             modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !state.isSaving,
                             isError = errors.name != null,
-                            supportingText = { Text(errors.name ?: "Up to 120 characters") },
+                            supportingText = errors.name?.let { message -> { Text(message) } },
                         )
                         TripDateRangeField(startDate, endDate, enabled = !state.isSaving,
                             error = errors.startDate ?: errors.endDate,
@@ -142,10 +159,13 @@ private fun TripsList(store: TripsState, onOpenTrip: (String) -> Unit, modifier:
         }
         if (state.hasLoaded && !state.isLoading && state.loadError == null && state.trips.isEmpty()) {
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("No trips yet", style = MaterialTheme.typography.titleLarge)
-                        Text("Your next adventure starts here.")
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Column(modifier = Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("A new adventure awaits", style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text("Choose a name and your dates. We’ll keep the plan in one place.",
+                            color = MaterialTheme.colorScheme.onSecondaryContainer)
                     }
                 }
             }
@@ -153,15 +173,11 @@ private fun TripsList(store: TripsState, onOpenTrip: (String) -> Unit, modifier:
         // Avoid items(List): it triggered a Live Edit "Wrong offset" error in Android Studio Rabbit 3.
         items(count = state.trips.size, key = { index -> state.trips[index].id }) { index ->
             val trip = state.trips[index]
-            Card(onClick = { onOpenTrip(trip.id) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(trip.name, style = MaterialTheme.typography.titleLarge)
-                    Text("${trip.startDate} – ${trip.endDate}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            TripSummaryCard(trip, enabled = !busy, onClick = { onOpenTrip(trip.id) })
         }
         if (state.hasNext) item {
-            TextButton(enabled = !busy, onClick = { scope.launch { store.loadMore() } }) { Text("Load more trips") }
+            TextButton(modifier = Modifier.fillMaxWidth(), enabled = !busy,
+                onClick = { scope.launch { store.loadMore() } }) { Text("Load more trips") }
         }
     }
 }

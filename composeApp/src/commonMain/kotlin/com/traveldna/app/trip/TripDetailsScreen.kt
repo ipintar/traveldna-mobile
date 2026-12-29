@@ -167,11 +167,19 @@ internal fun TripDaySelector(days: TripDays, savedDate: String?, onSelectDate: (
                 val date = days.dateAt(index)
                 FilterChip(
                     selected = date == selected,
-                    modifier = Modifier.height(48.dp).widthIn(min = 88.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.height(68.dp).widthIn(min = 64.dp),
+                    shape = RoundedCornerShape(16.dp),
                     enabled = enabled,
                     onClick = { onSelectDate(date.toString()) },
-                    label = { Text("${date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() }} ${date.day}", fontWeight = if (date == selected) FontWeight.Bold else FontWeight.Medium) },
+                    label = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.labelSmall)
+                            Text(date.day.toString(), style = MaterialTheme.typography.titleMedium,
+                                fontWeight = if (date == selected) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    },
                 )
             }
         }

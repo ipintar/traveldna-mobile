@@ -1,5 +1,15 @@
 # TravelDNA Mobile
 
+## My trips visual refinement
+
+The trip list uses rounded cover-ready cards with a local landscape illustration, compact date ranges and inclusive day counts. Photos/uploads remain a separate feature. New trip is the primary action; Refresh and explicit Load more remain secondary actions. The empty state and creation form follow the existing green/cream Material theme. Pagination, API requests and the `items(count)` Live Edit workaround are preserved; no dependencies, remote images or backend changes are added.
+
+Verified with JDK 21: `./gradlew.bat --offline :androidApp:assembleDebug :composeApp:compileCommonMainKotlinMetadata` passed. This presentation-only change does not add behavior tests. Android visual checks (long names, one-day/cross-year trips, empty state, creating/opening a trip and pagination) remain manual. iOS compilation/device testing requires macOS/Xcode and was not run.
+
+The broader visual pass applies shared headline typography, rounded controls and softer borders to the existing screens. Sign-in has a clearer layout; the signed-in header has a compact Account menu containing the email and Sign out. Trip details reuse the local cover artwork, with larger day chips, a selected-day caption and grouped Timeline/Map/Refresh controls. Activity cards retain their menus and show long notes through Read notes/Show less. Place suggestions use separate cards; form labels and empty states are simplified. Existing authentication, API, pagination and map behavior are unchanged. The same Android/metadata command passed after this pass; native visual and accessibility checks remain manual, including large text, narrow screens, Account/Sign out, day changes, notes expansion and activity forms.
+
+Future city photos are not implemented. The proposed model stores a reusable city ID, image path and source/license/attribution metadata in the database, with optimized image files in object storage and the local illustration as fallback. Photo sources, storage provider, destination selection and ingestion require a separate agreed feature.
+
 Sign-in is now required before loading trips. See [Supabase Auth setup](#supabase-auth-setup) to configure the development project and two test accounts. The backend still uses local PostgreSQL.
 
 Android-first travel planning app built with Kotlin Multiplatform and a shared Compose UI for Android/iOS. The companion Java API is maintained separately in [traveldna-backend](https://github.com/ipintar/traveldna-backend).

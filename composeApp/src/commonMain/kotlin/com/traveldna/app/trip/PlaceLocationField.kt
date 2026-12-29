@@ -3,8 +3,11 @@ package com.traveldna.app.trip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -22,6 +25,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
@@ -56,11 +60,13 @@ internal fun PlaceLocationField(
                 TextButton(enabled = enabled && !state.isLoading, onClick = { store.search(query) }) { Text("Retry search") }
             }
             for (location in state.items) {
-                TextButton(enabled = enabled, onClick = { onSelect(location); onQueryChange("") },
-                    modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth()) {
+                Card(enabled = enabled, onClick = { onSelect(location); onQueryChange("") },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(location.name, style = MaterialTheme.typography.titleSmall)
-                        Text(location.address, style = MaterialTheme.typography.bodySmall)
+                        Text(location.address, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
