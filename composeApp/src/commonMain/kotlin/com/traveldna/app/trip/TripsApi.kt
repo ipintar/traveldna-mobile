@@ -117,13 +117,13 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val se
         }
     }
 
-    suspend fun joinTrip(code: String): Trip {
+    suspend fun joinTrip(code: String, displayName: String? = null): Trip {
         val response = client.post("${tripsUrl.removeSuffix("/trips")}/trip-invitations/accept") {
-            contentType(ContentType.Application.Json); setBody(JoinTripRequest(code.trim()))
+            contentType(ContentType.Application.Json); setBody(JoinTripRequest(code.trim(), displayName?.trim()))
         }
         when (response.status.value) {
             200 -> return response.body()
-            400 -> throw TripApiException("Check the code. You cannot join a trip you already own.")
+            400 -> throw TripApiException("Check the code and your name. You cannot join a trip you already own.")
             404 -> throw TripApiException("This invitation is invalid, expired or no longer available.")
             else -> throw TripApiException("Could not confirm access. Try again with the same code.")
         }
@@ -135,6 +135,41 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val se
             204 -> return
             404 -> throw TripNotFoundException()
             else -> throw TripApiException("Could not confirm that sharing stopped. Try again.")
+        }
+    }
+
+    suspend fun getTripGroup(id: String, page: Int = 0): TripGroupPage {
+        val response = client.get("$tripsUrl/$id/group") { parameter("page", page); parameter("size", 20) }
+        when (response.status.value) {
+            200 -> return response.body()
+            404 -> throw TripNotFoundException()
+            else -> throw TripApiException("Could not load the group. Please refresh.")
+        }
+    }
+
+    suspend fun removeTripMember(id: String, memberId: String) {
+        val response = client.delete("$tripsUrl/$id/members/$memberId")
+        when (response.status.value) {
+            204 -> return
+            404 -> throw TripNotFoundException()
+            else -> throw TripApiException("Could not confirm removal. Refresh the group before trying again.")
+        }
+    }
+
+    suspend fun leaveTripGroup(id: String) {
+        val response = client.delete("$tripsUrl/$id/members/me")
+        if (response.status.value !in listOf(204, 404)) throw TripApiException("Could not confirm that you left. Please try again.")
+    }
+
+    suspend fun renameTripMember(id: String, name: String) {
+        val response = client.put("$tripsUrl/$id/members/me") {
+            contentType(ContentType.Application.Json); setBody(MemberNameRequest(name.trim()))
+        }
+        when (response.status.value) {
+            204 -> return
+            400 -> throw TripApiException("Use a name with 1 to 80 characters and no control characters.")
+            404 -> throw TripNotFoundException()
+            else -> throw TripApiException("Could not confirm the name change. Refresh the group.")
         }
     }
 

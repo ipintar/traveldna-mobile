@@ -101,8 +101,10 @@ internal fun TripDetailsScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack, enabled = !editState.isSaving && !deleteBusy && !duplicateState.isSaving) { Text("← Trips") }
             Spacer(Modifier.weight(1f))
-            if (state is TripDetailsUiState.Ready && !canEdit) Text("Read only", style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary)
+            if (state is TripDetailsUiState.Ready && !canEdit) {
+                Text("Read only", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                TextButton(onClick = { showSharing = true }) { Text("Group") }
+            }
             if (canEdit) Box {
                 IconButton(enabled = state is TripDetailsUiState.Ready && !editState.isSaving && !deleteBusy && !duplicateState.isSaving,
                     onClick = { menuOpen = true }, modifier = Modifier.semantics { contentDescription = "Trip options" }) {
@@ -110,7 +112,7 @@ internal fun TripDetailsScreen(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
                     containerColor = MaterialTheme.colorScheme.surface) {
-                    DropdownMenuItem(text = { Text("Share trip") }, onClick = { menuOpen = false; showSharing = true })
+                    DropdownMenuItem(text = { Text("Trip group") }, onClick = { menuOpen = false; showSharing = true })
                     DropdownMenuItem(text = { Text("Edit trip") }, enabled = !pendingDelete && !deleteState.needsReview, onClick = {
                         menuOpen = false; store.clearEditError(); showEditor = true
                     })
@@ -141,7 +143,9 @@ internal fun TripDetailsScreen(
             is TripDetailsUiState.Ready -> {
                 TripActivitiesScreen(api, current.trip, current.days, selectedDate, onSelectDate, Modifier.weight(1f),
                     onUnavailable = store::markUnavailable, onRefreshTrip = { scope.launch { store.load() } })
-                if (showSharing && canEdit) TripSharingSheet(api, current.trip, onDismiss = { showSharing = false })
+                if (showSharing) TripGroupSheet(api, current.trip, onDismiss = { showSharing = false },
+                    onLeft = { showSharing = false; onBack() },
+                    onUnavailable = { showSharing = false; store.markUnavailable() })
                 if (showDuplicate && canEdit) TripDuplicateSheet(current.trip, duplicateState, pendingDuplicate,
                     onDismiss = { if (!duplicateState.isSaving) showDuplicate = false },
                     onCheckTrips = { showDuplicate = false; onBack() },

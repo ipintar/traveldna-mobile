@@ -21,9 +21,19 @@ data class TripInvitation(val code: String, val expiresAt: String) {
 }
 
 @Serializable
-internal data class JoinTripRequest(val code: String) {
+internal data class JoinTripRequest(val code: String, val displayName: String? = null) {
     override fun toString() = "JoinTripRequest(code=redacted)"
 }
+
+@Serializable
+data class TripMember(val userId: String, val displayName: String, val role: TripRole, val currentUser: Boolean)
+
+@Serializable
+data class TripGroupPage(val owner: TripMember, val self: TripMember, val items: List<TripMember>, val page: Int,
+    val size: Int, val hasNext: Boolean, val totalElements: Long, val totalPages: Int)
+
+@Serializable
+internal data class MemberNameRequest(val displayName: String)
 
 @Serializable
 data class CreateTripRequest(val name: String, val startDate: String, val endDate: String)
