@@ -53,6 +53,8 @@ internal fun TripDetailsScreen(
 ) {
     val store = remember(api, tripId) { TripDetailsState(api, tripId) }
     val state by store.state.collectAsState()
+    val canEdit = (state as? TripDetailsUiState.Ready)?.trip?.access == TripRole.OWNER
+    var showSharing by rememberSaveable(tripId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val editState by store.editState.collectAsState()
     val deleteState by store.deleteState.collectAsState()
@@ -73,7 +75,7 @@ internal fun TripDetailsScreen(
     }
     TripDetailsEffect(store)
 
-    if (showDelete) TripDeleteConfirmation(
+    if (showDelete && canEdit) TripDeleteConfirmation(
         name = (state as? TripDetailsUiState.Ready)?.trip?.name ?: deletingName,
         state = deleteState,
         requiresCheck = pendingDelete || deleteState.needsReview,
@@ -97,15 +99,18 @@ internal fun TripDetailsScreen(
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack, enabled = !editState.isSaving && !deleteBusy && !duplicateState.isSaving) { Text("← My Trips") }
+            TextButton(onClick = onBack, enabled = !editState.isSaving && !deleteBusy && !duplicateState.isSaving) { Text("← Trips") }
             Spacer(Modifier.weight(1f))
-            Box {
+            if (state is TripDetailsUiState.Ready && !canEdit) Text("Read only", style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary)
+            if (canEdit) Box {
                 IconButton(enabled = state is TripDetailsUiState.Ready && !editState.isSaving && !deleteBusy && !duplicateState.isSaving,
                     onClick = { menuOpen = true }, modifier = Modifier.semantics { contentDescription = "Trip options" }) {
                     Text("⋮", fontSize = 26.sp)
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
                     containerColor = MaterialTheme.colorScheme.surface) {
+                    DropdownMenuItem(text = { Text("Share trip") }, onClick = { menuOpen = false; showSharing = true })
                     DropdownMenuItem(text = { Text("Edit trip") }, enabled = !pendingDelete && !deleteState.needsReview, onClick = {
                         menuOpen = false; store.clearEditError(); showEditor = true
                     })
@@ -134,8 +139,10 @@ internal fun TripDetailsScreen(
                 Button(onClick = { scope.launch { store.load() } }) { Text("Retry") }
             }
             is TripDetailsUiState.Ready -> {
-                TripActivitiesScreen(api, current.trip, current.days, selectedDate, onSelectDate, Modifier.weight(1f))
-                if (showDuplicate) TripDuplicateSheet(current.trip, duplicateState, pendingDuplicate,
+                TripActivitiesScreen(api, current.trip, current.days, selectedDate, onSelectDate, Modifier.weight(1f),
+                    onUnavailable = store::markUnavailable, onRefreshTrip = { scope.launch { store.load() } })
+                if (showSharing && canEdit) TripSharingSheet(api, current.trip, onDismiss = { showSharing = false })
+                if (showDuplicate && canEdit) TripDuplicateSheet(current.trip, duplicateState, pendingDuplicate,
                     onDismiss = { if (!duplicateState.isSaving) showDuplicate = false },
                     onCheckTrips = { showDuplicate = false; onBack() },
                     onSave = { name, start ->
@@ -146,7 +153,7 @@ internal fun TripDetailsScreen(
                             if (copied != null) { showDuplicate = false; onTripDuplicated(copied) }
                         }
                     })
-                if (showEditor) TripEditorSheet(
+                if (showEditor && canEdit) TripEditorSheet(
                     trip = current.trip, state = editState, pendingSave = pendingSave,
                     onDismiss = { if (!editState.isSaving) showEditor = false },
                     onRefresh = { scope.launch {

@@ -46,6 +46,7 @@ class TripDetailsState(private val api: TripsApi, private val tripId: String) {
 
     suspend fun duplicate(name: String, startDate: String): Trip? {
         val source = (state.value as? TripDetailsUiState.Ready)?.trip ?: return null
+        if (source.access != TripRole.OWNER) return null
         val end = duplicateTripEndDate(source, startDate) ?: return null
         if (!validateTripForm(name, startDate, end).isValid || editState.value.needsReview || deleteState.value.needsReview
             || duplicateState.value.needsReview || duplicateState.value.copy != null || !loading.tryLock()) return null
@@ -70,7 +71,7 @@ class TripDetailsState(private val api: TripsApi, private val tripId: String) {
     }
 
     suspend fun delete(): Boolean {
-        if (state.value !is TripDetailsUiState.Ready || deleteState.value.needsReview
+        if ((state.value as? TripDetailsUiState.Ready)?.trip?.access != TripRole.OWNER || deleteState.value.needsReview
             || deleteState.value.isGone || !loading.tryLock()) return false
         mutableDeleteState.update { it.copy(isDeleting = true, error = null) }
         try {
@@ -129,6 +130,7 @@ class TripDetailsState(private val api: TripsApi, private val tripId: String) {
     }
 
     suspend fun update(name: String, startDate: String, endDate: String): Trip? {
+        if ((state.value as? TripDetailsUiState.Ready)?.trip?.access != TripRole.OWNER) return null
         if (!validateTripForm(name, startDate, endDate).isValid || state.value !is TripDetailsUiState.Ready
             || editState.value.needsReview || deleteState.value.needsReview || deleteState.value.isGone || !loading.tryLock()) return null
         mutableEditState.update { it.copy(isSaving = true, error = null) }
@@ -180,6 +182,8 @@ class TripDetailsState(private val api: TripsApi, private val tripId: String) {
         require(trip.id == tripId)
         return TripDetailsUiState.Ready(trip, TripDays(LocalDate.parse(trip.startDate), LocalDate.parse(trip.endDate)))
     }
+
+    fun markUnavailable() { mutableState.value = TripDetailsUiState.NotFound }
 
     suspend fun load() {
         if (!loading.tryLock()) return

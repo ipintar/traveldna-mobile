@@ -42,8 +42,11 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val se
         }
     }
 
-    suspend fun getTripPage(page: Int = 0): TripPage {
-        val response = client.get(tripsUrl) { parameter("page", page); parameter("size", 20) }
+    suspend fun getTripPage(page: Int = 0, scope: TripScope = TripScope.OWNED): TripPage {
+        val response = client.get(tripsUrl) {
+            parameter("page", page); parameter("size", 20)
+            if (scope == TripScope.SHARED) parameter("scope", "SHARED")
+        }
         if (response.status.value != 200) throw TripApiException("Could not load trips. Please try again.")
         return response.body()
     }
@@ -102,6 +105,36 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val se
             400 -> throw TripValidationException()
             404 -> throw TripNotFoundException()
             else -> throw TripApiException("Could not confirm the copy. Check My trips before trying again.")
+        }
+    }
+
+    suspend fun createTripInvitation(id: String): TripInvitation {
+        val response = client.post("$tripsUrl/$id/invitation")
+        when (response.status.value) {
+            201 -> return response.body()
+            404 -> throw TripNotFoundException()
+            else -> throw TripApiException("Could not create an invitation. Try creating a new code.")
+        }
+    }
+
+    suspend fun joinTrip(code: String): Trip {
+        val response = client.post("${tripsUrl.removeSuffix("/trips")}/trip-invitations/accept") {
+            contentType(ContentType.Application.Json); setBody(JoinTripRequest(code.trim()))
+        }
+        when (response.status.value) {
+            200 -> return response.body()
+            400 -> throw TripApiException("Check the code. You cannot join a trip you already own.")
+            404 -> throw TripApiException("This invitation is invalid, expired or no longer available.")
+            else -> throw TripApiException("Could not confirm access. Try again with the same code.")
+        }
+    }
+
+    suspend fun stopTripSharing(id: String) {
+        val response = client.delete("$tripsUrl/$id/sharing")
+        when (response.status.value) {
+            204 -> return
+            404 -> throw TripNotFoundException()
+            else -> throw TripApiException("Could not confirm that sharing stopped. Try again.")
         }
     }
 

@@ -17,7 +17,7 @@ data class TripsUiState(
     val totalElements: Long = 0,
 )
 
-class TripsState(private val api: TripsApi) {
+class TripsState(private val api: TripsApi, val scope: TripScope = TripScope.OWNED) {
     private val mutableState = MutableStateFlow(TripsUiState())
     private val removedDuringRefresh = mutableSetOf<String>()
     val state = mutableState.asStateFlow()
@@ -36,8 +36,9 @@ class TripsState(private val api: TripsApi) {
         removedDuringRefresh.clear()
         mutableState.update { it.copy(isLoading = true, loadError = null) }
         try {
-            val result = api.getTripPage(page)
+            val result = api.getTripPage(page, scope)
             require(result.page == page && result.items.size <= 100 && result.size in 1..100)
+            require(result.items.all { it.access == if (scope == TripScope.SHARED) TripRole.VIEWER else TripRole.OWNER })
             mutableState.update { it.copy(trips = ((if (page == 0) emptyList() else it.trips) + result.items)
                 .filterNot { trip -> trip.id in removedDuringRefresh }.distinctBy(Trip::id), hasLoaded = true,
                 page = page, hasNext = result.hasNext, totalElements = result.totalElements) }
@@ -71,6 +72,7 @@ class TripsState(private val api: TripsApi) {
     }
 
     suspend fun create(name: String, startDate: String, endDate: String): Boolean {
+        if (scope != TripScope.OWNED) return false
         if (state.value.isSaving || state.value.isLoading || !state.value.hasLoaded) return false
         if (!validateTripForm(name, startDate, endDate).isValid) return false
         mutableState.update { it.copy(isSaving = true, saveError = null) }

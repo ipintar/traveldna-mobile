@@ -72,7 +72,7 @@ private const val activityMapStyle = "https://tiles.openfreemap.org/styles/liber
 
 @Composable
 internal fun ActivityDayMap(state: ActivityMapUiState, onRetry: () -> Unit, onLoadMore: () -> Unit,
-    enabled: Boolean, onUpdateConnection: suspend (String, String, TransportMode?) -> Boolean) {
+    enabled: Boolean, onUpdateConnection: suspend (String, String, TransportMode?) -> Boolean, canEdit: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (state.notFound) Text("Trip not found. Return to My Trips to choose another trip.")
@@ -85,10 +85,11 @@ internal fun ActivityDayMap(state: ActivityMapUiState, onRetry: () -> Unit, onLo
             TextButton(enabled = !state.isLoading && !state.isSaving, onClick = onRetry) { Text("Refresh locations") }
         }
         if (state.hasLoaded && state.items.isEmpty() && state.error == null) {
-            Text("No saved locations for this day. Add a location to an activity to show it here.")
+            Text(if (canEdit) "No saved locations for this day. Add a location to an activity to show it here."
+                else "No saved locations for this day.")
         }
         if (state.items.isNotEmpty()) {
-            MapWithMarkers(state, enabled, onUpdateConnection)
+            MapWithMarkers(state, enabled, onUpdateConnection, canEdit)
             Text("Arrows connect consecutive saved locations. Lines are schematic, not navigation routes.",
                 style = MaterialTheme.typography.bodySmall)
             Text("${state.items.size} located activities${if (state.hasNext) " loaded · partial day" else ""}. Activities without a location are not shown.",
@@ -105,7 +106,7 @@ internal fun ActivityDayMap(state: ActivityMapUiState, onRetry: () -> Unit, onLo
 
 @Composable
 private fun MapWithMarkers(state: ActivityMapUiState, enabled: Boolean,
-    onUpdateConnection: suspend (String, String, TransportMode?) -> Boolean) {
+    onUpdateConnection: suspend (String, String, TransportMode?) -> Boolean, canEdit: Boolean) {
     val points = state.items
     var retry by remember { mutableStateOf(0) }
     var selectedId by remember { mutableStateOf<String?>(null) }
@@ -241,7 +242,7 @@ private fun MapWithMarkers(state: ActivityMapUiState, enabled: Boolean,
                                 menuOpen = false
                                 openFailed = !openActivityMap(ActivityLocation("saved", point.placeName, point.address, point.latitude, point.longitude), uri::openUri)
                             })
-                            if (next != null) DropdownMenuItem(text = { Text("Travel to next activity") },
+                            if (canEdit && next != null) DropdownMenuItem(text = { Text("Travel to next activity") },
                                 enabled = enabled && !state.isLoading && !state.isSaving && !state.needsSaveReview,
                                 onClick = { menuOpen = false; editingConnection = true })
                         }
@@ -257,11 +258,12 @@ private fun MapWithMarkers(state: ActivityMapUiState, enabled: Boolean,
                 Text(point.address, style = MaterialTheme.typography.bodySmall)
                 if (next != null) Text("To ${index + 2}. ${next.name} · ${connectionMode(point, next)?.label ?: "Travel not specified"}",
                     style = MaterialTheme.typography.bodySmall)
-                else if (state.hasNext) Text("Load more locations to connect the next activity.", style = MaterialTheme.typography.bodySmall)
+                else if (state.hasNext) Text(if (canEdit) "Load more locations to connect the next activity."
+                    else "Load more locations to see the rest of the day.", style = MaterialTheme.typography.bodySmall)
                 if (openFailed) Text("Could not open maps. Please try again.", color = MaterialTheme.colorScheme.error)
             }
         }
-        if (editingConnection && next != null) {
+        if (canEdit && editingConnection && next != null) {
             key(point.id, next.id) {
                 ActivityConnectionDialog(point, next, state.isSaving, state.saveError, state.needsSaveReview,
                     onDismiss = { editingConnection = false }, onSave = { mode ->

@@ -7,7 +7,23 @@ data class TripPage(val items: List<Trip>, val page: Int, val size: Int, val has
     val totalElements: Long, val totalPages: Int)
 
 @Serializable
-data class Trip(val id: String, val name: String, val startDate: String, val endDate: String)
+data class Trip(val id: String, val name: String, val startDate: String, val endDate: String,
+    val access: TripRole = TripRole.OWNER)
+
+@Serializable
+enum class TripRole { OWNER, VIEWER }
+
+enum class TripScope { OWNED, SHARED }
+
+@Serializable
+data class TripInvitation(val code: String, val expiresAt: String) {
+    override fun toString() = "TripInvitation(expiresAt=$expiresAt)"
+}
+
+@Serializable
+internal data class JoinTripRequest(val code: String) {
+    override fun toString() = "JoinTripRequest(code=redacted)"
+}
 
 @Serializable
 data class CreateTripRequest(val name: String, val startDate: String, val endDate: String)

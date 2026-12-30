@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,22 +41,31 @@ fun TripsScreen(
     session: com.traveldna.app.auth.ApiSession? = null,
 ) {
     val api = remember(apiBaseUrl, session) { TripsApi(apiBaseUrl, session = session) }
-    val store = remember(api) { TripsState(api) }
+    val owned = remember(api) { TripsState(api) }
+    val shared = remember(api) { TripsState(api, TripScope.SHARED) }
+    var listScope by rememberSaveable { mutableStateOf(TripScope.OWNED) }
+    val store = if (listScope == TripScope.OWNED) owned else shared
     val scope = rememberCoroutineScope()
+    var showJoin by rememberSaveable { mutableStateOf(false) }
     var selectedTripId by rememberSaveable(apiBaseUrl) { mutableStateOf<String?>(null) }
     var selectedDate by rememberSaveable(selectedTripId) { mutableStateOf<String?>(null) }
     val listStateHolder = rememberSaveableStateHolder()
-    val onBack = { selectedTripId = null }
+    val onBack = { selectedTripId = null; if (listScope == TripScope.SHARED) scope.launch { shared.refresh() }; Unit }
 
     TripsEffects(api, store)
     backHandler(selectedTripId != null, onBack)
+    if (showJoin) JoinTripSheet(api, onDismiss = { showJoin = false }, onJoined = { joined ->
+        showJoin = false; listScope = TripScope.SHARED; selectedTripId = joined.id
+        scope.launch { shared.refresh() }
+    })
 
     val tripId = selectedTripId
     if (tripId == null) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(24.dp)) {
             listHeader()
-            listStateHolder.SaveableStateProvider("trips") {
-                TripsList(store, onOpenTrip = { selectedTripId = it }, modifier = Modifier.weight(1f))
+            listStateHolder.SaveableStateProvider(listScope.name) {
+                TripsList(store, onOpenTrip = { selectedTripId = it }, modifier = Modifier.weight(1f),
+                    onScopeChange = { listScope = it }, onJoin = { showJoin = true })
             }
         }
     } else {
@@ -67,7 +77,9 @@ fun TripsScreen(
 }
 
 @Composable
-private fun TripsList(store: TripsState, onOpenTrip: (String) -> Unit, modifier: Modifier) {
+private fun TripsList(store: TripsState, onOpenTrip: (String) -> Unit, modifier: Modifier,
+    onScopeChange: (TripScope) -> Unit, onJoin: () -> Unit) {
+    val isShared = store.scope == TripScope.SHARED
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
     var showForm by rememberSaveable { mutableStateOf(false) }
@@ -85,19 +97,28 @@ private fun TripsList(store: TripsState, onOpenTrip: (String) -> Unit, modifier:
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
-                        Text("My trips", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text(if (isShared) "Shared with me" else "My trips", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("Your plans, all in one place.",
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(enabled = !busy, onClick = { scope.launch { store.refresh() } }) { Text("Refresh") }
                 }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(modifier = Modifier.weight(1f), selected = !isShared, enabled = !state.isSaving,
+                        onClick = { onScopeChange(TripScope.OWNED) }, label = { Text("My trips") })
+                    FilterChip(modifier = Modifier.weight(1f), selected = isShared, enabled = !state.isSaving,
+                        onClick = { onScopeChange(TripScope.SHARED) }, label = { Text("Shared with me") })
+                }
                 Button(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-                    enabled = !busy && state.hasLoaded && !showForm, onClick = {
+                    enabled = !busy && (isShared || state.hasLoaded && !showForm), onClick = {
+                        if (isShared) onJoin() else {
                         attempted = false
                         store.clearSaveError()
                         showForm = true
-                    }) { Text("+  New trip", style = MaterialTheme.typography.labelLarge) }
+                        }
+                    }) { Text(if (isShared) "Join a trip" else "+  New trip", style = MaterialTheme.typography.labelLarge) }
             }
         }
         if (state.isLoading) {
@@ -112,7 +133,7 @@ private fun TripsList(store: TripsState, onOpenTrip: (String) -> Unit, modifier:
                 TextButton(enabled = !busy, onClick = { scope.launch { store.refresh() } }) { Text("Retry") }
             }
         }
-        if (showForm) {
+        if (showForm && !isShared) {
             item {
                 Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -164,9 +185,10 @@ private fun TripsList(store: TripsState, onOpenTrip: (String) -> Unit, modifier:
                 Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(modifier = Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("A new adventure awaits", style = MaterialTheme.typography.headlineSmall,
+                        Text(if (isShared) "Travel together" else "A new adventure awaits", style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Text("Choose a name and your dates. We’ll keep the plan in one place.",
+                        Text(if (isShared) "Join with an invitation code to view someone’s travel plan."
+                            else "Choose a name and your dates. We’ll keep the plan in one place.",
                             color = MaterialTheme.colorScheme.onSecondaryContainer)
                     }
                 }

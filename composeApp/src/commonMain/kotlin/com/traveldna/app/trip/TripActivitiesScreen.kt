@@ -60,7 +60,9 @@ import kotlinx.serialization.decodeFromString
 internal fun TripActivitiesScreen(
     api: TripsApi, trip: Trip, days: TripDays, selectedDate: String?,
     onSelectDate: (String) -> Unit, modifier: Modifier,
+    onUnavailable: () -> Unit = {}, onRefreshTrip: () -> Unit = {},
 ) {
+    val readOnly = trip.access == TripRole.VIEWER
     val date = days.selectionOrFirst(selectedDate).toString()
     val store = remember(api, trip.id, date) { ActivitiesState(api, trip.id, date) }
     val state by store.state.collectAsState()
@@ -87,11 +89,14 @@ internal fun TripActivitiesScreen(
     var copyOpen by rememberSaveable(trip.id) { mutableStateOf(false) }
     val copyDraft = remember(copyDraftJson) { copyDraftJson.takeIf { it.isNotBlank() }?.let { Json.decodeFromString<CreateActivityRequest>(it) } }
     val copying = copyOpen && copyDraft?.date == date
-    val formOpen = showForm || copying
+    val formOpen = !readOnly && (showForm || copying)
     val busy = state.isLoading || state.isSaving
-    val canChange = state.hasLoaded && !busy && !mapState.isSaving && !pendingSave && !state.needsSaveReview && !state.notFound
+    val canChange = !readOnly && state.hasLoaded && !busy && !mapState.isSaving && !pendingSave && !state.needsSaveReview && !state.notFound
+    LaunchedEffect(state.notFound, mapState.notFound) {
+        if (state.notFound || mapState.notFound) onUnavailable()
+    }
     val refresh: () -> Unit = {
-        scope.launch {
+        if (readOnly) onRefreshTrip() else scope.launch {
             val id = editingId
             if ((pendingSave || store.state.value.needsSaveReview) && id != null) {
                 store.reviewActivity(id)
@@ -137,7 +142,7 @@ internal fun TripActivitiesScreen(
             },
         )
     }
-    if (duplicateSourceJson.isNotEmpty()) {
+    if (!readOnly && duplicateSourceJson.isNotEmpty()) {
         val source = remember(duplicateSourceJson) { Json.decodeFromString<CreateActivityRequest>(duplicateSourceJson) }
         AlertDialog(
             onDismissRequest = { duplicateSourceJson = "" },
@@ -162,7 +167,7 @@ internal fun TripActivitiesScreen(
             dismissButton = { TextButton(onClick = { duplicateSourceJson = "" }) { Text("Cancel") } },
         )
     }
-    if (deletingId != null) {
+    if (!readOnly && deletingId != null) {
         AlertDialog(
             onDismissRequest = { if (!state.isSaving) deletingId = null },
             title = { Text("Delete activity?") },
@@ -212,7 +217,7 @@ internal fun TripActivitiesScreen(
                         Text(displayDate(days.selectionOrFirst(date)), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Button(onClick = { store.clearReview(); editingId = null; copyOpen = false; copyDraftJson = ""; showForm = true }, enabled = canChange,
+                    if (!readOnly) Button(onClick = { store.clearReview(); editingId = null; copyOpen = false; copyDraftJson = ""; showForm = true }, enabled = canChange,
                         shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
                         Text("+ Add activity")
                     }
@@ -239,7 +244,7 @@ internal fun TripActivitiesScreen(
                         ActivityDayMap(mapState,
                             onRetry = { scope.launch { mapStore.refresh() } },
                             onLoadMore = { scope.launch { mapStore.loadMore() } },
-                            enabled = canChange && !formOpen,
+                            enabled = !busy && !formOpen, canEdit = !readOnly,
                             onUpdateConnection = { source, target, mode ->
                                 if (store.state.value.isLoading || store.state.value.isSaving) false
                                 else mapStore.updateConnection(source, target, mode)
@@ -257,14 +262,16 @@ internal fun TripActivitiesScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Your day is open", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
-                            Text("Add your first activity to start planning.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (readOnly) "The owner hasn’t added any activities for this day yet."
+                                else "Add your first activity to start planning.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
                 // Use the count overload to preserve the Live Edit workaround in TripsScreen.
                 items(count = state.items.size, key = { state.items[it].id }) { index ->
                     val activity = state.items[index]
-                    TimelineActivity(activity, index < state.items.lastIndex, enabled = canChange && !formOpen,
+                    TimelineActivity(activity, index < state.items.lastIndex, enabled = !busy && !formOpen,
+                        canEdit = canChange,
                         onEdit = { store.clearReview(); copyOpen = false; copyDraftJson = ""; editingId = activity.id; showForm = true },
                         onDuplicate = { duplicateSourceJson = Json.encodeToString(activity.toCreateRequest()) },
                         onDelete = { deletingId = activity.id; deletingName = activity.name })
@@ -294,6 +301,7 @@ private fun TripPhotoPlaceholder() {
 @Composable
 private fun TimelineActivity(
     activity: TripActivity, hasNext: Boolean, enabled: Boolean, onEdit: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit,
+    canEdit: Boolean = true,
 ) {
     val color = MaterialTheme.colorScheme.primary
     var menuOpen by remember(activity.id) { mutableStateOf(false) }
@@ -341,7 +349,7 @@ private fun TimelineActivity(
                     if (linkOpenFailed) Text("Could not open the link. Check that a browser is available, then try again.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
-                Box {
+                if (canEdit || activity.location != null || normalizedActivityLink(activity.link) != null) Box {
                     IconButton(enabled = enabled, onClick = { menuOpen = true },
                         modifier = Modifier.semantics { contentDescription = "Options for ${activity.name}" }) {
                         Text("⋮", fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -360,9 +368,9 @@ private fun TimelineActivity(
                                 mapOpenFailed = !openActivityMap(location, uriHandler::openUri)
                             })
                         }
-                        DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
-                        DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menuOpen = false; onDuplicate() })
-                        DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                        if (canEdit) DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
+                        if (canEdit) DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menuOpen = false; onDuplicate() })
+                        if (canEdit) DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
                             onClick = { menuOpen = false; onDelete() })
                     }
                 }
