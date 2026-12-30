@@ -41,6 +41,7 @@ fun TripsScreen(
 ) {
     val api = remember(apiBaseUrl, session) { TripsApi(apiBaseUrl, session = session) }
     val store = remember(api) { TripsState(api) }
+    val scope = rememberCoroutineScope()
     var selectedTripId by rememberSaveable(apiBaseUrl) { mutableStateOf<String?>(null) }
     var selectedDate by rememberSaveable(selectedTripId) { mutableStateOf<String?>(null) }
     val listStateHolder = rememberSaveableStateHolder()
@@ -60,7 +61,8 @@ fun TripsScreen(
     } else {
         TripDetailsScreen(api, tripId, selectedDate, { selectedDate = it }, onBack, modifier,
             onTripUpdated = store::applyUpdatedTrip,
-            onTripDeleted = { id -> store.removeTrip(id); selectedTripId = null })
+            onTripDeleted = { id -> store.removeTrip(id); selectedTripId = null },
+            onTripDuplicated = { copied -> selectedTripId = copied.id; scope.launch { store.refresh() } })
     }
 }
 

@@ -30,6 +30,9 @@ data class TripDeleteUiState(
     val error: String? = null,
 )
 
+data class TripDuplicateUiState(val isSaving: Boolean = false, val needsReview: Boolean = false,
+    val error: String? = null, val copy: Trip? = null)
+
 class TripDetailsState(private val api: TripsApi, private val tripId: String) {
     private val mutableState = MutableStateFlow<TripDetailsUiState>(TripDetailsUiState.Idle)
     private val loading = Mutex()
@@ -38,6 +41,33 @@ class TripDetailsState(private val api: TripsApi, private val tripId: String) {
     val editState = mutableEditState.asStateFlow()
     private val mutableDeleteState = MutableStateFlow(TripDeleteUiState())
     val deleteState = mutableDeleteState.asStateFlow()
+    private val mutableDuplicateState = MutableStateFlow(TripDuplicateUiState())
+    val duplicateState = mutableDuplicateState.asStateFlow()
+
+    suspend fun duplicate(name: String, startDate: String): Trip? {
+        val source = (state.value as? TripDetailsUiState.Ready)?.trip ?: return null
+        val end = duplicateTripEndDate(source, startDate) ?: return null
+        if (!validateTripForm(name, startDate, end).isValid || editState.value.needsReview || deleteState.value.needsReview
+            || duplicateState.value.needsReview || duplicateState.value.copy != null || !loading.tryLock()) return null
+        mutableDuplicateState.update { it.copy(isSaving = true, error = null) }
+        try {
+            val copied = api.duplicateTrip(tripId, DuplicateTripRequest(name.trim(), startDate))
+            require(copied.id.isNotBlank() && copied.id != tripId)
+            TripDays(LocalDate.parse(copied.startDate), LocalDate.parse(copied.endDate))
+            mutableDuplicateState.update { it.copy(copy = copied) }
+            return copied
+        } catch (cancelled: CancellationException) {
+            mutableDuplicateState.update { it.copy(needsReview = true, error = "The copy was interrupted. Check My trips before trying again.") }
+            throw cancelled
+        } catch (_: TripNotFoundException) {
+            mutableState.value = TripDetailsUiState.NotFound
+        } catch (error: TripValidationException) {
+            mutableDuplicateState.update { it.copy(error = error.message) }
+        } catch (_: Exception) {
+            mutableDuplicateState.update { it.copy(needsReview = true, error = "Could not confirm the copy. Check My trips before trying again.") }
+        } finally { mutableDuplicateState.update { it.copy(isSaving = false) }; loading.unlock() }
+        return null
+    }
 
     suspend fun delete(): Boolean {
         if (state.value !is TripDetailsUiState.Ready || deleteState.value.needsReview

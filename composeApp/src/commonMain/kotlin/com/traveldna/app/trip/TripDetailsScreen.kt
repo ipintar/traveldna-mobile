@@ -49,12 +49,16 @@ internal fun TripDetailsScreen(
     modifier: Modifier = Modifier,
     onTripUpdated: (Trip) -> Unit = {},
     onTripDeleted: (String) -> Unit = {},
+    onTripDuplicated: (Trip) -> Unit = {},
 ) {
     val store = remember(api, tripId) { TripDetailsState(api, tripId) }
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
     val editState by store.editState.collectAsState()
     val deleteState by store.deleteState.collectAsState()
+    val duplicateState by store.duplicateState.collectAsState()
+    var showDuplicate by rememberSaveable(tripId) { mutableStateOf(false) }
+    var pendingDuplicate by rememberSaveable(tripId) { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var showEditor by rememberSaveable(tripId) { mutableStateOf(false) }
     var pendingSave by rememberSaveable(tripId) { mutableStateOf(false) }
@@ -93,10 +97,10 @@ internal fun TripDetailsScreen(
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack, enabled = !editState.isSaving && !deleteBusy) { Text("← My Trips") }
+            TextButton(onClick = onBack, enabled = !editState.isSaving && !deleteBusy && !duplicateState.isSaving) { Text("← My Trips") }
             Spacer(Modifier.weight(1f))
             Box {
-                IconButton(enabled = state is TripDetailsUiState.Ready && !editState.isSaving && !deleteBusy,
+                IconButton(enabled = state is TripDetailsUiState.Ready && !editState.isSaving && !deleteBusy && !duplicateState.isSaving,
                     onClick = { menuOpen = true }, modifier = Modifier.semantics { contentDescription = "Trip options" }) {
                     Text("⋮", fontSize = 26.sp)
                 }
@@ -105,6 +109,9 @@ internal fun TripDetailsScreen(
                     DropdownMenuItem(text = { Text("Edit trip") }, enabled = !pendingDelete && !deleteState.needsReview, onClick = {
                         menuOpen = false; store.clearEditError(); showEditor = true
                     })
+                    DropdownMenuItem(text = { Text("Duplicate trip") },
+                        enabled = !pendingSave && !pendingDelete && !editState.needsReview && !deleteState.needsReview,
+                        onClick = { menuOpen = false; showDuplicate = true })
                     DropdownMenuItem(text = { Text("Delete trip", color = MaterialTheme.colorScheme.error) }, onClick = {
                         menuOpen = false
                         deletingName = (state as? TripDetailsUiState.Ready)?.trip?.name.orEmpty()
@@ -128,6 +135,17 @@ internal fun TripDetailsScreen(
             }
             is TripDetailsUiState.Ready -> {
                 TripActivitiesScreen(api, current.trip, current.days, selectedDate, onSelectDate, Modifier.weight(1f))
+                if (showDuplicate) TripDuplicateSheet(current.trip, duplicateState, pendingDuplicate,
+                    onDismiss = { if (!duplicateState.isSaving) showDuplicate = false },
+                    onCheckTrips = { showDuplicate = false; onBack() },
+                    onSave = { name, start ->
+                        pendingDuplicate = true
+                        scope.launch {
+                            val copied = store.duplicate(name, start)
+                            pendingDuplicate = false
+                            if (copied != null) { showDuplicate = false; onTripDuplicated(copied) }
+                        }
+                    })
                 if (showEditor) TripEditorSheet(
                     trip = current.trip, state = editState, pendingSave = pendingSave,
                     onDismiss = { if (!editState.isSaving) showEditor = false },

@@ -92,6 +92,19 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val se
         }
     }
 
+    suspend fun duplicateTrip(id: String, request: DuplicateTripRequest): Trip {
+        val response = client.post("$tripsUrl/$id/duplicate") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        when (response.status.value) {
+            201 -> return response.body()
+            400 -> throw TripValidationException()
+            404 -> throw TripNotFoundException()
+            else -> throw TripApiException("Could not confirm the copy. Check My trips before trying again.")
+        }
+    }
+
     suspend fun searchPlaces(query: String): List<ActivityLocation> {
         val response = client.get("${tripsUrl.removeSuffix("/trips")}/places/search") {
             parameter("query", query)
