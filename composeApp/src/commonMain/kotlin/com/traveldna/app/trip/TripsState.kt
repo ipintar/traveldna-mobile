@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
 
 data class TripsUiState(
     val trips: List<Trip> = emptyList(),
@@ -25,6 +26,16 @@ class TripsState(private val api: TripsApi, val scope: TripScope = TripScope.OWN
     suspend fun refresh() {
         if (state.value.isLoading || state.value.isSaving) return
         fetchPage(0)
+    }
+
+    suspend fun refreshLive() {
+        // A notification arriving during a load/save must not be silently dropped.
+        while (true) {
+            state.first { !it.isLoading && !it.isSaving }
+            if (state.value.isLoading || state.value.isSaving) continue
+            fetchPage(0)
+            return
+        }
     }
 
     suspend fun loadMore() {
