@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
@@ -61,6 +62,7 @@ internal fun TripActivitiesScreen(
     api: TripsApi, trip: Trip, days: TripDays, selectedDate: String?,
     onSelectDate: (String) -> Unit, modifier: Modifier,
     onUnavailable: () -> Unit = {}, onRefreshTrip: () -> Unit = {},
+    liveRevision: Long = 0,
 ) {
     val readOnly = trip.access == TripRole.VIEWER
     val date = days.selectionOrFirst(selectedDate).toString()
@@ -91,6 +93,14 @@ internal fun TripActivitiesScreen(
     val copying = copyOpen && copyDraft?.date == date
     val formOpen = !readOnly && (showForm || copying)
     val busy = state.isLoading || state.isSaving
+    var appliedRevision by remember(store) { mutableStateOf(0L) }
+    LaunchedEffect(store, liveRevision, busy, formOpen, pendingSave, state.needsSaveReview, mapState.isSaving) {
+        if (liveRevision > appliedRevision && !busy && !formOpen && !pendingSave && !state.needsSaveReview && !mapState.isSaving) {
+            appliedRevision = liveRevision
+            // This effect observes busy; its own load must not be cancelled when busy becomes true.
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { store.refresh() }
+        }
+    }
     val canChange = !readOnly && state.hasLoaded && !busy && !mapState.isSaving && !pendingSave && !state.needsSaveReview && !state.notFound
     LaunchedEffect(state.notFound, mapState.notFound) {
         if (state.notFound || mapState.notFound) onUnavailable()

@@ -5,11 +5,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 
 @Composable
-internal fun TripsEffects(api: TripsApi, store: TripsState) {
+internal fun TripsEffects(api: TripsApi, store: TripsState, ownsApi: Boolean = true, autoLoad: Boolean = true) {
     DisposableEffect(api) {
-        onDispose { api.close() }
+        onDispose { if (ownsApi) api.close() }
     }
     LaunchedEffect(store) {
-        store.refresh()
+        if (autoLoad) store.refresh()
     }
 }

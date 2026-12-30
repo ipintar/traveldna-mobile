@@ -11,13 +11,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineStart
 
 @Composable
 internal expect fun rememberCopyInvitation(): (String) -> Unit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TripGroupSheet(api: TripsApi, trip: Trip, onDismiss: () -> Unit, onLeft: () -> Unit, onUnavailable: () -> Unit) {
+internal fun TripGroupSheet(api: TripsApi, trip: Trip, onDismiss: () -> Unit, onLeft: () -> Unit, onUnavailable: () -> Unit, liveRevision: Long = 0) {
     val store = remember(api, trip.id) { TripSharingState(api, trip) }
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -27,6 +28,14 @@ internal fun TripGroupSheet(api: TripsApi, trip: Trip, onDismiss: () -> Unit, on
     var rename by remember { mutableStateOf<String?>(null) }
     val owner = trip.access == TripRole.OWNER
     LaunchedEffect(store) { store.loadMembers() }
+    var appliedRevision by remember(store) { mutableStateOf(liveRevision) }
+    LaunchedEffect(store, liveRevision, state.busy) {
+        if (!state.busy && liveRevision > appliedRevision) {
+            appliedRevision = liveRevision
+            // Keep the request alive when its busy flag changes this effect's keys.
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { store.loadMembers() }
+        }
+    }
     LaunchedEffect(state.left, state.unavailable) {
         if (state.left) onLeft() else if (state.unavailable) onUnavailable()
     }

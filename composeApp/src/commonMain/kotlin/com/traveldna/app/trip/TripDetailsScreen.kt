@@ -38,6 +38,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.runtime.rememberUpdatedState
+import com.traveldna.app.notification.NotificationActivityDialog
 
 @Composable
 internal fun TripDetailsScreen(
@@ -50,9 +55,31 @@ internal fun TripDetailsScreen(
     onTripUpdated: (Trip) -> Unit = {},
     onTripDeleted: (String) -> Unit = {},
     onTripDuplicated: (Trip) -> Unit = {},
+    notificationActivityId: String? = null,
+    onNotificationActivityDismissed: () -> Unit = {},
 ) {
     val store = remember(api, tripId) { TripDetailsState(api, tripId) }
     val state by store.state.collectAsState()
+    val live = remember(api, tripId) { TripLiveUpdates(api) }
+    val liveStatus by live.status.collectAsState()
+    val revision by store.liveRevision.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val tripUpdated by rememberUpdatedState(onTripUpdated)
+    val selectDate by rememberUpdatedState(onSelectDate)
+    val currentDate by rememberUpdatedState(selectedDate)
+    val unavailable = state is TripDetailsUiState.NotFound
+    LaunchedEffect(live, lifecycle, unavailable) {
+        if (!unavailable) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            live.run(tripId) {
+                store.refreshLive()?.let { trip ->
+                    tripUpdated(trip)
+                    val validDate = TripDays(LocalDate.parse(trip.startDate), LocalDate.parse(trip.endDate))
+                        .selectionOrFirst(currentDate).toString()
+                    if (currentDate != validDate) selectDate(validDate)
+                }
+            }
+        }
+    }
     val canEdit = (state as? TripDetailsUiState.Ready)?.trip?.access == TripRole.OWNER
     var showSharing by rememberSaveable(tripId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -141,11 +168,17 @@ internal fun TripDetailsScreen(
                 Button(onClick = { scope.launch { store.load() } }) { Text("Retry") }
             }
             is TripDetailsUiState.Ready -> {
+                notificationActivityId?.let { activityId ->
+                    NotificationActivityDialog(api, tripId, activityId, onNotificationActivityDismissed)
+                }
+                if (liveStatus != TripLiveStatus.LIVE) Text(
+                    if (liveStatus == TripLiveStatus.CONNECTING) "Connecting live updates…" else "Live updates reconnecting… You can still refresh manually.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TripActivitiesScreen(api, current.trip, current.days, selectedDate, onSelectDate, Modifier.weight(1f),
-                    onUnavailable = store::markUnavailable, onRefreshTrip = { scope.launch { store.load() } })
+                    onUnavailable = store::markUnavailable, onRefreshTrip = { scope.launch { store.load() } }, liveRevision = revision)
                 if (showSharing) TripGroupSheet(api, current.trip, onDismiss = { showSharing = false },
                     onLeft = { showSharing = false; onBack() },
-                    onUnavailable = { showSharing = false; store.markUnavailable() })
+                    onUnavailable = { showSharing = false; store.markUnavailable() }, liveRevision = revision)
                 if (showDuplicate && canEdit) TripDuplicateSheet(current.trip, duplicateState, pendingDuplicate,
                     onDismiss = { if (!duplicateState.isSaving) showDuplicate = false },
                     onCheckTrips = { showDuplicate = false; onBack() },

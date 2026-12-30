@@ -20,13 +20,86 @@ import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.plugin
 import io.ktor.http.HttpHeaders
 import kotlinx.serialization.json.Json
+import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.client.plugins.websocket.webSocketSession
+import io.ktor.client.request.header
+import io.ktor.websocket.Frame
+import io.ktor.websocket.readText
+import io.ktor.websocket.send
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.cancel
+import com.traveldna.app.notification.NotificationPage
+import com.traveldna.app.notification.TripNotification
+import com.traveldna.app.notification.UnreadNotifications
 
-class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val session: ApiSession? = null) {
+class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val session: ApiSession? = null) : TripEventSource {
     private val tripsUrl = "${baseUrl.trimEnd('/')}/api/trips"
     private val client = if (engine == null) {
         HttpClient { configureTripsClient() }
     } else {
         HttpClient(engine) { configureTripsClient() }
+    }
+    private val socketUrl = tripsUrl.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://")
+    private val notificationsUrl = "${tripsUrl.removeSuffix("/trips")}/notifications"
+    private val liveClient = if (engine == null) HttpClient { configureLiveClient() }
+        else HttpClient(engine) { configureLiveClient() }
+
+    override suspend fun connect(tripId: String, onChange: () -> Unit) {
+        connectSocket("$socketUrl/$tripId/events", onChange)
+    }
+
+    suspend fun connectNotifications(onChange: () -> Unit) {
+        connectSocket("${socketUrl.removeSuffix("/trips")}/notifications/live/events", onChange)
+    }
+
+    private suspend fun connectSocket(url: String, onChange: () -> Unit) {
+        val token = session?.accessToken()
+        val socket = withTimeoutOrNull(15_000) {
+            liveClient.webSocketSession(url) {
+                if (token != null) header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        } ?: throw TripApiException("Live connection timed out.")
+        try {
+            onChange()
+            while (true) {
+                val frame = withTimeoutOrNull(65_000) { socket.incoming.receiveCatching().getOrNull() } ?: break
+                if (frame.data.size > 1_024) throw TripApiException("Unexpected live notification size.")
+                if (frame is Frame.Text) when (frame.readText()) {
+                    "{\"type\":\"changed\"}" -> onChange()
+                    "{\"type\":\"ping\"}" -> socket.send("pong")
+                }
+            }
+        } finally { socket.cancel() }
+    }
+
+    suspend fun getNotifications(page: Int = 0, unreadOnly: Boolean = true): NotificationPage {
+        val response = client.get(notificationsUrl) { parameter("page", page); parameter("size", 20); parameter("unreadOnly", unreadOnly) }
+        if (response.status.value != 200) throw TripApiException("Could not load notifications. Please refresh.")
+        return response.body()
+    }
+
+    suspend fun getUnreadNotifications(): UnreadNotifications {
+        val response = client.get("$notificationsUrl/unread-count")
+        if (response.status.value != 200) throw TripApiException("Could not refresh notification count.")
+        return response.body()
+    }
+
+    suspend fun readNotification(id: Long): TripNotification {
+        val response = client.put("$notificationsUrl/$id/read")
+        when (response.status.value) {
+            200 -> return response.body()
+            404 -> throw TripNotFoundException()
+            else -> throw TripApiException("Could not open this notification. Please try again.")
+        }
+    }
+
+    suspend fun dismissNotification(id: Long) {
+        val response = client.delete("$notificationsUrl/$id")
+        when (response.status.value) {
+            204 -> return
+            404 -> throw TripNotFoundException()
+            else -> throw TripApiException("Could not confirm removal. Refresh before trying again.")
+        }
     }
 
     init {
@@ -186,7 +259,7 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val se
         }
     }
 
-    fun close() = client.close()
+    fun close() { liveClient.close(); client.close() }
 
     suspend fun getActivities(tripId: String, date: String, page: Int = 0): ActivityPage {
         val response = client.get("$tripsUrl/$tripId/activities") {
@@ -309,4 +382,11 @@ private fun HttpClientConfig<*>.configureTripsClient() {
         connectTimeoutMillis = 10_000
         socketTimeoutMillis = 15_000
     }
+}
+
+private fun HttpClientConfig<*>.configureLiveClient() {
+    followRedirects = false
+    // OkHttp rejects custom maxFrameSize values; validate notification size after receipt instead.
+    install(WebSockets)
+    install(HttpTimeout) { connectTimeoutMillis = 10_000 }
 }

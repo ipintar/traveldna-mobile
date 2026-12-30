@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
 
 sealed interface TripDetailsUiState {
@@ -37,6 +38,29 @@ class TripDetailsState(private val api: TripsApi, private val tripId: String) {
     private val mutableState = MutableStateFlow<TripDetailsUiState>(TripDetailsUiState.Idle)
     private val loading = Mutex()
     val state = mutableState.asStateFlow()
+    private val mutableLiveRevision = MutableStateFlow(0L)
+    val liveRevision = mutableLiveRevision.asStateFlow()
+
+    suspend fun refreshLive(): Trip? {
+        val before = state.value
+        if (before is TripDetailsUiState.NotFound) return null
+        return try {
+            // Do not hold the write mutex during a background read or replace a newer local result.
+            val trip = api.getTrip(tripId)
+            loading.withLock {
+                if (state.value !== before) return@withLock null
+                mutableState.value = ready(trip)
+                mutableLiveRevision.value++
+                trip
+            }
+        } catch (cancelled: CancellationException) { throw cancelled
+        } catch (_: TripNotFoundException) {
+            loading.withLock { if (state.value === before) markUnavailable() }; null
+        } catch (_: Exception) {
+            // Keep the last readable plan on transient failures; manual refresh remains available.
+            null
+        }
+    }
     private val mutableEditState = MutableStateFlow(TripEditUiState())
     val editState = mutableEditState.asStateFlow()
     private val mutableDeleteState = MutableStateFlow(TripDeleteUiState())

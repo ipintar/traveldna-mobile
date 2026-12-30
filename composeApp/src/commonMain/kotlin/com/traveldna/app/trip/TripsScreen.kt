@@ -31,6 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filter
+import com.traveldna.app.auth.ApiSession
+import com.traveldna.app.notification.NotificationDestination
 
 @Composable
 fun TripsScreen(
@@ -38,9 +46,13 @@ fun TripsScreen(
     modifier: Modifier = Modifier,
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     listHeader: @Composable () -> Unit = {},
-    session: com.traveldna.app.auth.ApiSession? = null,
+    session: ApiSession? = null,
+    suppliedApi: TripsApi? = null,
+    notificationDestination: NotificationDestination? = null,
+    onNotificationHandled: () -> Unit = {},
+    liveRevision: Long = 0,
 ) {
-    val api = remember(apiBaseUrl, session) { TripsApi(apiBaseUrl, session = session) }
+    val api = suppliedApi ?: remember(apiBaseUrl, session) { TripsApi(apiBaseUrl, session = session) }
     val owned = remember(api) { TripsState(api) }
     val shared = remember(api) { TripsState(api, TripScope.SHARED) }
     var listScope by rememberSaveable { mutableStateOf(TripScope.OWNED) }
@@ -48,14 +60,32 @@ fun TripsScreen(
     val scope = rememberCoroutineScope()
     var showJoin by rememberSaveable { mutableStateOf(false) }
     var selectedTripId by rememberSaveable(apiBaseUrl) { mutableStateOf<String?>(null) }
-    var selectedDate by rememberSaveable(selectedTripId) { mutableStateOf<String?>(null) }
+    var selectedDate by rememberSaveable(apiBaseUrl) { mutableStateOf<String?>(null) }
+    var selectedActivityId by rememberSaveable(apiBaseUrl) { mutableStateOf<String?>(null) }
+    val currentLiveRevision by rememberUpdatedState(liveRevision)
+    LaunchedEffect(store, selectedTripId) {
+        if (selectedTripId == null) {
+            // Collect serially: a newer signal queues one more read instead of cancelling the current read.
+            snapshotFlow { currentLiveRevision }.filter { it > 0 }.conflate().collect { store.refreshLive() }
+        }
+    }
+    LaunchedEffect(notificationDestination) {
+        notificationDestination?.let { target ->
+            selectedTripId = target.tripId
+            selectedDate = target.date
+            selectedActivityId = target.activityId
+            showJoin = false
+            onNotificationHandled()
+        }
+    }
     val listStateHolder = rememberSaveableStateHolder()
-    val onBack = { selectedTripId = null; if (listScope == TripScope.SHARED) scope.launch { shared.refresh() }; Unit }
+    val onBack = { selectedTripId = null; selectedDate = null; selectedActivityId = null
+        if (listScope == TripScope.SHARED && liveRevision == 0L) scope.launch { shared.refresh() }; Unit }
 
-    TripsEffects(api, store)
+    TripsEffects(api, store, ownsApi = suppliedApi == null, autoLoad = liveRevision == 0L)
     backHandler(selectedTripId != null, onBack)
     if (showJoin) JoinTripSheet(api, onDismiss = { showJoin = false }, onJoined = { joined ->
-        showJoin = false; listScope = TripScope.SHARED; selectedTripId = joined.id
+        showJoin = false; listScope = TripScope.SHARED; selectedTripId = joined.id; selectedDate = null; selectedActivityId = null
         scope.launch { shared.refresh() }
     })
 
@@ -64,7 +94,7 @@ fun TripsScreen(
         Column(modifier, verticalArrangement = Arrangement.spacedBy(24.dp)) {
             listHeader()
             listStateHolder.SaveableStateProvider(listScope.name) {
-                TripsList(store, onOpenTrip = { selectedTripId = it }, modifier = Modifier.weight(1f),
+                TripsList(store, onOpenTrip = { selectedTripId = it; selectedDate = null; selectedActivityId = null }, modifier = Modifier.weight(1f),
                     onScopeChange = { listScope = it }, onJoin = { showJoin = true })
             }
         }
@@ -72,7 +102,8 @@ fun TripsScreen(
         TripDetailsScreen(api, tripId, selectedDate, { selectedDate = it }, onBack, modifier,
             onTripUpdated = store::applyUpdatedTrip,
             onTripDeleted = { id -> store.removeTrip(id); selectedTripId = null },
-            onTripDuplicated = { copied -> selectedTripId = copied.id; scope.launch { store.refresh() } })
+            onTripDuplicated = { copied -> selectedTripId = copied.id; selectedDate = null; selectedActivityId = null; scope.launch { store.refresh() } },
+            notificationActivityId = selectedActivityId, onNotificationActivityDismissed = { selectedActivityId = null })
     }
 }
 

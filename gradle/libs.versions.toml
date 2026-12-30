@@ -7,12 +7,15 @@ ktor = "3.6.2"
 serialization = "1.13.0"
 coroutines = "1.11.0"
 datetime = "0.8.0"
+lifecycle = "2.11.0"
 android-compileSdk = "37"
 android-compileSdkMinor = "2"
 android-targetSdk = "37"
 android-minSdk = "24"
 
 [libraries]
+lifecycle-runtime-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+ktor-client-websockets = { module = "io.ktor:ktor-client-websockets", version.ref = "ktor" }
 supabase-auth = { module = "io.github.jan-tennert.supabase:auth-kt", version = "3.9.0" }
 desugar-jdk = { module = "com.android.tools:desugar_jdk_libs", version = "2.1.5" }
 maplibre-compose = { module = "org.maplibre.compose:maplibre-compose", version = "0.22.0" }

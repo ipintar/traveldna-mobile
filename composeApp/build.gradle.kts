@@ -38,6 +38,8 @@ kotlin {
             implementation(libs.maplibre.compose)
             implementation(libs.supabase.auth)
             implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.websockets)
+            implementation(libs.lifecycle.runtime.compose)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.json)
             implementation(libs.kotlinx.serialization.json)
