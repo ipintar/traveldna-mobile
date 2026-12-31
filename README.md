@@ -370,3 +370,8 @@ Existing trip WebSocket invalidations refresh an open checklist. Reads and write
 Restart backend for V12/V13 and rebuild/run mobile when ready. Role and checklist manual testing are both pending and intentionally deferred; no emulator interaction was performed. No dependencies or versions changed. iOS remains unverified on Windows.
 
 JDK 21 verification: `./gradlew.bat --offline :androidApp:assembleDebug :composeApp:testAndroidHostTest --tests "*ChecklistStateTest" --tests "*TripSharingTest" --tests "*TripGroupTest" :composeApp:compileCommonMainKotlinMetadata` passed (21 tests: 6 checklist, 8 sharing, 7 group).
+
+### Expenses
+
+Trip options → Expenses opens paginated costs and whole-trip/category totals. One ISO currency per trip (EUR initially); change it while no expenses exist. No conversion or splitting. Positive amounts support the currency's fractional precision with exact decimal-string transport; comma input is accepted without floating-point arithmetic. Owners/editors can add/edit/delete; readers view. Live refresh and uncertain-write review follow the checklist pattern. Copies retain currency but start empty. No dependency changes.
+Verification: JDK21 `./gradlew.bat --offline :androidApp:assembleDebug :composeApp:testAndroidHostTest --tests "*ExpensesStateTest" :composeApp:compileCommonMainKotlinMetadata` passed (2 tests). Manual testing pending. Expense UI currency is frozen while a form is open and blocks saving if the trip currency changes underneath it.

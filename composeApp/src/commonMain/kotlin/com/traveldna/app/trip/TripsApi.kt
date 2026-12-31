@@ -36,6 +36,11 @@ import com.traveldna.app.checklist.ChecklistPage
 import com.traveldna.app.checklist.ChecklistTextRequest
 import com.traveldna.app.checklist.ChecklistCompletionRequest
 
+import com.traveldna.app.expense.ExpensePage
+import com.traveldna.app.expense.ExpenseRequest
+import com.traveldna.app.expense.ExpenseCategory
+import com.traveldna.app.expense.ExpenseCurrencyRequest
+
 class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val session: ApiSession? = null) : TripEventSource {
     private val tripsUrl = "${baseUrl.trimEnd('/')}/api/trips"
     private val client = if (engine == null) {
@@ -213,6 +218,32 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val se
             404 -> throw TripNotFoundException()
             else -> throw TripApiException("Could not confirm that sharing stopped. Try again.")
         }
+    }
+
+    suspend fun getExpenses(tripId: String, page: Int = 0): ExpensePage {
+        val response = client.get("$tripsUrl/$tripId/expenses") { parameter("page", page); parameter("size", 20) }
+        if (response.status.value == 404) throw TripNotFoundException()
+        if (response.status.value != 200) throw TripApiException("Could not load expenses. Please refresh.")
+        return response.body()
+    }
+    suspend fun saveExpense(tripId: String, id: String?, name: String, amount: String, category: ExpenseCategory, currency: String) {
+        val request = ExpenseRequest(name, amount, category, currency)
+        val response = if (id == null) client.post("$tripsUrl/$tripId/expenses") {
+            contentType(ContentType.Application.Json); setBody(request)
+        } else client.put("$tripsUrl/$tripId/expenses/$id") {
+            contentType(ContentType.Application.Json); setBody(request)
+        }
+        if (response.status.value !in listOf(200,201)) throw TripApiException("Could not confirm expense. Refresh and check the amount, currency and access.")
+    }
+    suspend fun setExpenseCurrency(tripId: String, currency: String) {
+        val response = client.put("$tripsUrl/$tripId/expenses/currency") {
+            contentType(ContentType.Application.Json); setBody(ExpenseCurrencyRequest(currency))
+        }
+        if (response.status.value != 204) throw TripApiException("Use an ISO currency code. Currency can change only when the expense list is empty; amounts are not converted.")
+    }
+    suspend fun deleteExpense(tripId: String, id: String) {
+        val response = client.delete("$tripsUrl/$tripId/expenses/$id")
+        if (response.status.value != 204) throw TripApiException("Could not confirm deletion. Refresh and check before trying again.")
     }
 
     suspend fun getChecklist(tripId: String, page: Int = 0): ChecklistPage {

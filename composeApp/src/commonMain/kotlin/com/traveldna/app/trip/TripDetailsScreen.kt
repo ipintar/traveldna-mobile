@@ -44,6 +44,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.rememberUpdatedState
 import com.traveldna.app.notification.NotificationActivityDialog
 import com.traveldna.app.checklist.ChecklistSheet
+import com.traveldna.app.expense.ExpensesSheet
 
 @Composable
 internal fun TripDetailsScreen(
@@ -84,6 +85,7 @@ internal fun TripDetailsScreen(
     val role = (state as? TripDetailsUiState.Ready)?.trip?.access
     val owner = role == TripRole.OWNER
     val canEdit = role?.canEditPlan == true
+    var showExpenses by rememberSaveable(tripId) { mutableStateOf(false) }
     var showChecklist by rememberSaveable(tripId) { mutableStateOf(false) }
     var showSharing by rememberSaveable(tripId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -145,6 +147,7 @@ internal fun TripDetailsScreen(
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
                     containerColor = MaterialTheme.colorScheme.surface) {
                     DropdownMenuItem(text = { Text("Trip group") }, onClick = { menuOpen = false; showSharing = true })
+                    DropdownMenuItem(text = { Text("Expenses") }, onClick = { menuOpen = false; showExpenses = true })
                     DropdownMenuItem(text = { Text("Checklist") }, onClick = { menuOpen = false; showChecklist = true })
                     if (canEdit) DropdownMenuItem(text = { Text("Edit trip") }, enabled = !pendingDelete && !deleteState.needsReview, onClick = {
                         menuOpen = false; store.clearEditError(); showEditor = true
@@ -182,6 +185,7 @@ internal fun TripDetailsScreen(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TripActivitiesScreen(api, current.trip, current.days, selectedDate, onSelectDate, Modifier.weight(1f),
                     onUnavailable = store::markUnavailable, onRefreshTrip = { scope.launch { store.load() } }, liveRevision = revision)
+                if (showExpenses) ExpensesSheet(api, current.trip, revision, { showExpenses = false }, { showExpenses = false; store.markUnavailable() })
                 if (showChecklist) ChecklistSheet(api, current.trip, revision,
                     onDismiss = { showChecklist = false }, onUnavailable = { showChecklist = false; store.markUnavailable() })
                 if (showSharing) TripGroupSheet(api, current.trip, onDismiss = { showSharing = false },
