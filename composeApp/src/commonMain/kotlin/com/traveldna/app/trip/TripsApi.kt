@@ -43,6 +43,11 @@ import com.traveldna.app.expense.ExpenseCurrencyRequest
 
 import com.traveldna.app.offline.TripSnapshot
 
+import com.traveldna.app.attachment.*
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
+import io.ktor.http.Headers
+
 class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val session: ApiSession? = null) : TripEventSource {
     private val tripsUrl = "${baseUrl.trimEnd('/')}/api/trips"
     private val client = if (engine == null) {
@@ -220,6 +225,38 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val se
             404 -> throw TripNotFoundException()
             else -> throw TripApiException("Could not confirm that sharing stopped. Try again.")
         }
+    }
+
+    suspend fun getAttachments(trip:String,activity:String):List<Attachment> {
+        val response=client.get("$tripsUrl/$trip/activities/$activity/attachments")
+        if(response.status.value==404) throw TripNotFoundException()
+        if(response.status.value!=200) throw TripApiException("Could not load attachments.")
+        return response.body()
+    }
+    suspend fun uploadAttachment(trip:String,activity:String,file:PickedAttachment) {
+        require(file.bytes.size in 1..MAX_ATTACHMENT_BYTES)
+        val safeName=file.filename.take(120).map { if(it.isLetterOrDigit() && it.code<128 || it in "._ -") it else '_' }.joinToString("")
+        val response=client.post("$tripsUrl/$trip/activities/$activity/attachments") {
+            setBody(MultiPartFormDataContent(formData {
+                append("file",file.bytes,Headers.build {
+                    append(HttpHeaders.ContentType,"application/octet-stream")
+                    append(HttpHeaders.ContentDisposition,"filename=\"$safeName\"")
+                })
+            }))
+        }
+        if(response.status.value!=201) throw TripApiException("Could not confirm upload. Use PDF/JPG/PNG up to 5 MiB; trip limit is 10 files / 20 MiB. Refresh before retrying.")
+    }
+    suspend fun downloadAttachment(trip:String,activity:String,item:Attachment):DownloadedAttachment {
+        val response=client.get("$tripsUrl/$trip/activities/$activity/attachments/${item.id}/content")
+        if(response.status.value!=200) throw TripApiException("File is no longer available or connection failed.")
+        val length=response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+        require(length!=null && length in 1..MAX_ATTACHMENT_BYTES.toLong())
+        val bytes=response.body<ByteArray>(); require(bytes.size.toLong()==length)
+        return DownloadedAttachment(item,bytes)
+    }
+    suspend fun deleteAttachment(trip:String,activity:String,id:String) {
+        val response=client.delete("$tripsUrl/$trip/activities/$activity/attachments/$id")
+        if(response.status.value!=204) throw TripApiException("Could not confirm deletion. Refresh and check your access.")
     }
 
     suspend fun getSnapshot(tripId: String): TripSnapshot {

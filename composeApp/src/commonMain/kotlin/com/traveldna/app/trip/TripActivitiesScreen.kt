@@ -1,5 +1,6 @@
 package com.traveldna.app.trip
 
+import com.traveldna.app.attachment.AttachmentsSheet
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +65,8 @@ internal fun TripActivitiesScreen(
     onUnavailable: () -> Unit = {}, onRefreshTrip: () -> Unit = {},
     liveRevision: Long = 0,
 ) {
+    var attachmentActivity by remember { mutableStateOf<TripActivity?>(null) }
+    attachmentActivity?.let { AttachmentsSheet(api,trip,it,liveRevision) { attachmentActivity=null } }
     val readOnly = trip.access == TripRole.VIEWER
     val date = days.selectionOrFirst(selectedDate).toString()
     val store = remember(api, trip.id, date) { ActivitiesState(api, trip.id, date) }
@@ -281,7 +284,7 @@ internal fun TripActivitiesScreen(
                 items(count = state.items.size, key = { state.items[it].id }) { index ->
                     val activity = state.items[index]
                     TimelineActivity(activity, index < state.items.lastIndex, enabled = !busy && !formOpen,
-                        canEdit = canChange,
+                        canEdit = canChange, onAttachments = { attachmentActivity=activity },
                         onEdit = { store.clearReview(); copyOpen = false; copyDraftJson = ""; editingId = activity.id; showForm = true },
                         onDuplicate = { duplicateSourceJson = Json.encodeToString(activity.toCreateRequest()) },
                         onDelete = { deletingId = activity.id; deletingName = activity.name })
@@ -311,7 +314,7 @@ private fun TripPhotoPlaceholder() {
 @Composable
 private fun TimelineActivity(
     activity: TripActivity, hasNext: Boolean, enabled: Boolean, onEdit: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit,
-    canEdit: Boolean = true,
+    canEdit: Boolean = true, onAttachments: () -> Unit,
 ) {
     val color = MaterialTheme.colorScheme.primary
     var menuOpen by remember(activity.id) { mutableStateOf(false) }
@@ -359,7 +362,7 @@ private fun TimelineActivity(
                     if (linkOpenFailed) Text("Could not open the link. Check that a browser is available, then try again.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
-                if (canEdit || activity.location != null || normalizedActivityLink(activity.link) != null) Box {
+                Box {
                     IconButton(enabled = enabled, onClick = { menuOpen = true },
                         modifier = Modifier.semantics { contentDescription = "Options for ${activity.name}" }) {
                         Text("⋮", fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -378,6 +381,7 @@ private fun TimelineActivity(
                                 mapOpenFailed = !openActivityMap(location, uriHandler::openUri)
                             })
                         }
+                        DropdownMenuItem(text = { Text("Attachments") }, onClick = { menuOpen=false; onAttachments() })
                         if (canEdit) DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
                         if (canEdit) DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menuOpen = false; onDuplicate() })
                         if (canEdit) DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
