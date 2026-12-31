@@ -34,7 +34,7 @@ internal fun AttachmentsSheet(api:TripsApi,trip:Trip,activity:TripActivity,revis
             Text("Attachments",style=MaterialTheme.typography.headlineSmall)
             Text(activity.name)
             Text("PDF, JPG or PNG · 5 MiB per file · 10 files / 20 MiB per trip",style=MaterialTheme.typography.bodySmall)
-            if(trip.access.canEditPlan) Button(enabled=canWrite,onClick=picker) { Text("Add file") }
+            if(trip.access.canEditPlan) Button(enabled=canWrite,onClick={ error=null; picker() }) { Text("Add file") }
             if(state.busy || opening) LinearProgressIndicator(Modifier.fillMaxWidth())
             (error ?: state.error)?.let { Text(it,color=MaterialTheme.colorScheme.error) }
             if(state.needsReview) Text("Refresh and check files before trying another change.")
