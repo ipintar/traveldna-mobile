@@ -46,6 +46,10 @@ import com.traveldna.app.notification.NotificationActivityDialog
 import com.traveldna.app.checklist.ChecklistSheet
 import com.traveldna.app.expense.ExpensesSheet
 import com.traveldna.app.offline.LocalOfflineAccess
+import com.traveldna.app.export.rememberPlanPrinter
+import com.traveldna.app.export.planHtml
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 
 @Composable
 internal fun TripDetailsScreen(
@@ -84,6 +88,8 @@ internal fun TripDetailsScreen(
         }
     }
     val role = (state as? TripDetailsUiState.Ready)?.trip?.access
+    val printPlan=rememberPlanPrinter()
+    var exportBusy by remember { mutableStateOf(false) }
     val offline=LocalOfflineAccess.current
     var offlineMessage by remember { mutableStateOf<String?>(null) }
     var offlineBusy by remember { mutableStateOf(false) }
@@ -150,6 +156,15 @@ internal fun TripDetailsScreen(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
                     containerColor = MaterialTheme.colorScheme.surface) {
+                    DropdownMenuItem(text={ Text("Export PDF") },enabled=!exportBusy,onClick={
+                        menuOpen=false; exportBusy=true
+                        scope.launch { try {
+                            val snapshot=api.getSnapshot(tripId)
+                            val html=withContext(Dispatchers.Default) { planHtml(snapshot) }
+                            printPlan(snapshot.trip.name,html); offlineMessage="Choose Save as PDF in the system print preview."
+                        } catch(_:Exception) { offlineMessage="Could not export. Check your connection or use a saved offline plan." }
+                        finally { exportBusy=false } }
+                    })
                     if(offline!=null) DropdownMenuItem(text={ Text(if(offlineBusy) "Saving…" else "Save offline") },enabled=!offlineBusy,onClick={
                         menuOpen=false; offlineBusy=true
                         scope.launch { try { offline.vault.save(offline.userId,api.getSnapshot(tripId)); offlineMessage="Saved offline. Available from your profile." }
