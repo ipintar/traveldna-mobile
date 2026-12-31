@@ -32,6 +32,10 @@ import com.traveldna.app.notification.NotificationPage
 import com.traveldna.app.notification.TripNotification
 import com.traveldna.app.notification.UnreadNotifications
 
+import com.traveldna.app.checklist.ChecklistPage
+import com.traveldna.app.checklist.ChecklistTextRequest
+import com.traveldna.app.checklist.ChecklistCompletionRequest
+
 class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val session: ApiSession? = null) : TripEventSource {
     private val tripsUrl = "${baseUrl.trimEnd('/')}/api/trips"
     private val client = if (engine == null) {
@@ -211,12 +215,59 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val se
         }
     }
 
+    suspend fun getChecklist(tripId: String, page: Int = 0): ChecklistPage {
+        val response = client.get("$tripsUrl/$tripId/checklist") { parameter("page", page); parameter("size", 20) }
+        when (response.status.value) {
+            200 -> return response.body()
+            404 -> throw TripNotFoundException()
+            else -> throw TripApiException("Could not load checklist. Please refresh.")
+        }
+    }
+
+    suspend fun createChecklistItem(tripId: String, text: String) {
+        val response = client.post("$tripsUrl/$tripId/checklist") {
+            contentType(ContentType.Application.Json); setBody(ChecklistTextRequest(text))
+        }
+        if (response.status.value != 201) throw TripApiException("Could not confirm the new item. Refresh and check before trying again.")
+    }
+
+    suspend fun renameChecklistItem(tripId: String, itemId: String, text: String) {
+        val response = client.put("$tripsUrl/$tripId/checklist/$itemId") {
+            contentType(ContentType.Application.Json); setBody(ChecklistTextRequest(text))
+        }
+        if (response.status.value != 200) throw TripApiException("Could not confirm the item change. Refresh and check your access.")
+    }
+
+    suspend fun completeChecklistItem(tripId: String, itemId: String, completed: Boolean) {
+        val response = client.put("$tripsUrl/$tripId/checklist/$itemId/completion") {
+            contentType(ContentType.Application.Json); setBody(ChecklistCompletionRequest(completed))
+        }
+        if (response.status.value != 200) throw TripApiException("Could not confirm the check mark. Refresh and check your access.")
+    }
+
+    suspend fun deleteChecklistItem(tripId: String, itemId: String) {
+        val response = client.delete("$tripsUrl/$tripId/checklist/$itemId")
+        if (response.status.value != 204) throw TripApiException("Could not confirm deletion. Refresh and check before trying again.")
+    }
+
     suspend fun getTripGroup(id: String, page: Int = 0): TripGroupPage {
         val response = client.get("$tripsUrl/$id/group") { parameter("page", page); parameter("size", 20) }
         when (response.status.value) {
             200 -> return response.body()
             404 -> throw TripNotFoundException()
             else -> throw TripApiException("Could not load the group. Please refresh.")
+        }
+    }
+
+    suspend fun updateTripMemberRole(id: String, memberId: String, role: TripRole) {
+        val response = client.put("$tripsUrl/$id/members/$memberId/role") {
+            contentType(ContentType.Application.Json); setBody(MemberRoleRequest(role))
+        }
+        when (response.status.value) {
+            204 -> return
+            400 -> throw TripApiException("Choose Editor or Read only. The owner cannot be changed.")
+            404 -> throw TripApiException("The member or permission is no longer available. Refresh the group.")
+            else -> throw TripApiException("Could not confirm the role change. Refresh the group before trying again.")
         }
     }
 

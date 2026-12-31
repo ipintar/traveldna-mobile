@@ -17,6 +17,30 @@ class TripSharingTest {
     private fun invitation(value: String = code) = """{"code":"$value","expiresAt":"2027-01-06T12:00:00Z"}"""
 
     @Test
+    fun editorCanUpdatePlanAndLiveDowngradeBlocksFurtherWrites() = runTest {
+        var role = "EDITOR"
+        var writes = 0
+        val api = TripsApi("https://api.example.com", MockEngine { request ->
+            if (request.method != HttpMethod.Get) writes++
+            respond(viewer.replace("VIEWER", role), headers = headers)
+        })
+        try {
+            val store = TripDetailsState(api, "shared")
+            store.load()
+            assertNotNull(store.update("Updated", "2027-05-14", "2027-05-16"))
+            assertNull(store.duplicate("No", "2028-01-01"))
+            assertFalse(store.delete())
+            assertEquals(1, writes)
+            // Rejoining an existing group preserves Editor rather than assuming every member is a reader.
+            assertEquals(TripRole.EDITOR, assertNotNull(JoinTripState(api).join(code)).access)
+            role = "VIEWER"
+            store.refreshLive()
+            assertNull(store.update("Denied", "2027-05-14", "2027-05-16"))
+            assertEquals(2, writes)
+        } finally { api.close() }
+    }
+
+    @Test
     fun joinPostsTrimmedCodeAndCanRetryAnUnknownResultWithoutAutomaticRetries() = runTest {
         var calls = 0
         val api = TripsApi("https://api.example.com", MockEngine { request ->

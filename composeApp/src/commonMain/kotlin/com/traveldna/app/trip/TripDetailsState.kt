@@ -154,7 +154,7 @@ class TripDetailsState(private val api: TripsApi, private val tripId: String) {
     }
 
     suspend fun update(name: String, startDate: String, endDate: String): Trip? {
-        if ((state.value as? TripDetailsUiState.Ready)?.trip?.access != TripRole.OWNER) return null
+        if ((state.value as? TripDetailsUiState.Ready)?.trip?.access?.canEditPlan != true) return null
         if (!validateTripForm(name, startDate, endDate).isValid || state.value !is TripDetailsUiState.Ready
             || editState.value.needsReview || deleteState.value.needsReview || deleteState.value.isGone || !loading.tryLock()) return null
         mutableEditState.update { it.copy(isSaving = true, error = null) }

@@ -49,7 +49,7 @@ internal fun TripSummaryCard(trip: Trip, enabled: Boolean, onClick: () -> Unit) 
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(trip.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (trip.access == TripRole.VIEWER) Text("Read only", style = MaterialTheme.typography.labelSmall,
+                if (trip.access != TripRole.OWNER) Text(trip.access.label, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary)
                 Text(dates, style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -21,6 +21,55 @@ class TripGroupTest {
     }
 
     @Test
+    fun ownerChangesRoleAndReloadsWhileEditorsCannotManageRoles() = runTest {
+        var puts = 0
+        var edited = false
+        val api = TripsApi("https://api.example.com", MockEngine { request ->
+            if (request.method == HttpMethod.Put) {
+                puts++
+                assertEquals("/api/trips/trip/members/ana/role", request.url.encodedPath)
+                assertEquals("""{"role":"EDITOR"}""", request.body.toByteArray().decodeToString())
+                edited = true
+                respond("", HttpStatusCode.NoContent)
+            } else respond(group(isOwner = true).let { if (edited) it.replace("VIEWER", "EDITOR") else it }, headers = headers)
+        })
+        try {
+            val store = TripSharingState(api, owner)
+            store.loadMembers()
+            val member = store.state.value.group!!.items.single()
+            store.changeRole(member, TripRole.OWNER)
+            assertEquals(0, puts)
+            store.changeRole(member, TripRole.EDITOR)
+            assertEquals(TripRole.EDITOR, store.state.value.group!!.items.single().role)
+            val editor = TripSharingState(api, viewer.copy(access = TripRole.EDITOR))
+            editor.changeRole(member, TripRole.VIEWER)
+            editor.remove(member)
+            editor.create(); editor.stop()
+            assertEquals(1, puts)
+        } finally { api.close() }
+    }
+
+    @Test
+    fun failedRoleChangeKeepsAuthoritativeRosterWithoutRetry() = runTest {
+        var puts = 0
+        val api = TripsApi("https://api.example.com", MockEngine { request ->
+            if (request.method == HttpMethod.Put) {
+                puts++
+                respond("", HttpStatusCode.InternalServerError)
+            } else respond(group(isOwner = true), headers = headers)
+        })
+        try {
+            val store = TripSharingState(api, owner)
+            store.loadMembers()
+            store.changeRole(store.state.value.group!!.items.single(), TripRole.EDITOR)
+            assertEquals(1, puts)
+            assertEquals(TripRole.VIEWER, store.state.value.group!!.items.single().role)
+            assertNotNull(store.state.value.error)
+            assertFalse(store.state.value.busy)
+        } finally { api.close() }
+    }
+
+    @Test
     fun paginationKeepsOnlyCurrentPageAndRevocationDropsLoadedGroup() = runTest {
         var revoked = false
         val api = TripsApi("https://api.example.com", MockEngine { request ->

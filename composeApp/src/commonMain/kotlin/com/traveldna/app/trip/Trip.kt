@@ -11,7 +11,17 @@ data class Trip(val id: String, val name: String, val startDate: String, val end
     val access: TripRole = TripRole.OWNER)
 
 @Serializable
-enum class TripRole { OWNER, VIEWER }
+enum class TripRole { OWNER, EDITOR, VIEWER }
+
+internal val TripRole.canEditPlan: Boolean get() = this != TripRole.VIEWER
+internal val TripRole.label: String get() = when (this) {
+    TripRole.OWNER -> "Owner"
+    TripRole.EDITOR -> "Editor"
+    TripRole.VIEWER -> "Read only"
+}
+
+@Serializable
+internal data class MemberRoleRequest(val role: TripRole)
 
 enum class TripScope { OWNED, SHARED }
 

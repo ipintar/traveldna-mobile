@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.rememberUpdatedState
 import com.traveldna.app.notification.NotificationActivityDialog
+import com.traveldna.app.checklist.ChecklistSheet
 
 @Composable
 internal fun TripDetailsScreen(
@@ -80,7 +81,10 @@ internal fun TripDetailsScreen(
             }
         }
     }
-    val canEdit = (state as? TripDetailsUiState.Ready)?.trip?.access == TripRole.OWNER
+    val role = (state as? TripDetailsUiState.Ready)?.trip?.access
+    val owner = role == TripRole.OWNER
+    val canEdit = role?.canEditPlan == true
+    var showChecklist by rememberSaveable(tripId) { mutableStateOf(false) }
     var showSharing by rememberSaveable(tripId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val editState by store.editState.collectAsState()
@@ -102,7 +106,7 @@ internal fun TripDetailsScreen(
     }
     TripDetailsEffect(store)
 
-    if (showDelete && canEdit) TripDeleteConfirmation(
+    if (showDelete && owner) TripDeleteConfirmation(
         name = (state as? TripDetailsUiState.Ready)?.trip?.name ?: deletingName,
         state = deleteState,
         requiresCheck = pendingDelete || deleteState.needsReview,
@@ -129,10 +133,11 @@ internal fun TripDetailsScreen(
             TextButton(onClick = onBack, enabled = !editState.isSaving && !deleteBusy && !duplicateState.isSaving) { Text("← Trips") }
             Spacer(Modifier.weight(1f))
             if (state is TripDetailsUiState.Ready && !canEdit) {
-                Text("Read only", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                TextButton(onClick = { showSharing = true }) { Text("Group") }
+                Text(role?.label.orEmpty(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
-            if (canEdit) Box {
+            if (role == TripRole.EDITOR) Text("Editor", style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary)
+            if (role != null) Box {
                 IconButton(enabled = state is TripDetailsUiState.Ready && !editState.isSaving && !deleteBusy && !duplicateState.isSaving,
                     onClick = { menuOpen = true }, modifier = Modifier.semantics { contentDescription = "Trip options" }) {
                     Text("⋮", fontSize = 26.sp)
@@ -140,13 +145,14 @@ internal fun TripDetailsScreen(
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
                     containerColor = MaterialTheme.colorScheme.surface) {
                     DropdownMenuItem(text = { Text("Trip group") }, onClick = { menuOpen = false; showSharing = true })
-                    DropdownMenuItem(text = { Text("Edit trip") }, enabled = !pendingDelete && !deleteState.needsReview, onClick = {
+                    DropdownMenuItem(text = { Text("Checklist") }, onClick = { menuOpen = false; showChecklist = true })
+                    if (canEdit) DropdownMenuItem(text = { Text("Edit trip") }, enabled = !pendingDelete && !deleteState.needsReview, onClick = {
                         menuOpen = false; store.clearEditError(); showEditor = true
                     })
-                    DropdownMenuItem(text = { Text("Duplicate trip") },
+                    if (owner) DropdownMenuItem(text = { Text("Duplicate trip") },
                         enabled = !pendingSave && !pendingDelete && !editState.needsReview && !deleteState.needsReview,
                         onClick = { menuOpen = false; showDuplicate = true })
-                    DropdownMenuItem(text = { Text("Delete trip", color = MaterialTheme.colorScheme.error) }, onClick = {
+                    if (owner) DropdownMenuItem(text = { Text("Delete trip", color = MaterialTheme.colorScheme.error) }, onClick = {
                         menuOpen = false
                         deletingName = (state as? TripDetailsUiState.Ready)?.trip?.name.orEmpty()
                         showDelete = true
@@ -176,10 +182,12 @@ internal fun TripDetailsScreen(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TripActivitiesScreen(api, current.trip, current.days, selectedDate, onSelectDate, Modifier.weight(1f),
                     onUnavailable = store::markUnavailable, onRefreshTrip = { scope.launch { store.load() } }, liveRevision = revision)
+                if (showChecklist) ChecklistSheet(api, current.trip, revision,
+                    onDismiss = { showChecklist = false }, onUnavailable = { showChecklist = false; store.markUnavailable() })
                 if (showSharing) TripGroupSheet(api, current.trip, onDismiss = { showSharing = false },
                     onLeft = { showSharing = false; onBack() },
                     onUnavailable = { showSharing = false; store.markUnavailable() }, liveRevision = revision)
-                if (showDuplicate && canEdit) TripDuplicateSheet(current.trip, duplicateState, pendingDuplicate,
+                if (showDuplicate && owner) TripDuplicateSheet(current.trip, duplicateState, pendingDuplicate,
                     onDismiss = { if (!duplicateState.isSaving) showDuplicate = false },
                     onCheckTrips = { showDuplicate = false; onBack() },
                     onSave = { name, start ->

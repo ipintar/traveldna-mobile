@@ -52,7 +52,7 @@ internal fun TripGroupSheet(api: TripsApi, trip: Trip, onDismiss: () -> Unit, on
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Trip group", style = MaterialTheme.typography.headlineSmall)
-            Text("The owner manages the plan. Members can view the trip, activities and map.",
+            Text("The owner manages access. Editors can change the plan; readers can view the trip, activities and map.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             state.group?.let { group ->
                 Text("${group.totalElements + 1} people", style = MaterialTheme.typography.titleMedium)
@@ -64,8 +64,23 @@ internal fun TripGroupSheet(api: TripsApi, trip: Trip, onDismiss: () -> Unit, on
                     items(group.items.size, key = { group.items[it].userId }) { index ->
                         val member = group.items[index]
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(member.displayName + if (member.currentUser) " · You" else "", Modifier.weight(1f))
-                            if (owner) TextButton(enabled = !state.busy, onClick = { removing = member }) { Text("Remove") }
+                            Column(Modifier.weight(1f)) {
+                                Text(member.displayName + if (member.currentUser) " · You" else "")
+                                Text(member.role.label, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (owner) Box {
+                                var memberMenu by remember(member.userId) { mutableStateOf(false) }
+                                TextButton(enabled = !state.busy, onClick = { memberMenu = true }) { Text("⋮") }
+                                DropdownMenu(expanded = memberMenu, onDismissRequest = { memberMenu = false }) {
+                                    for (role in listOf(TripRole.EDITOR, TripRole.VIEWER)) {
+                                        DropdownMenuItem(text = { Text(role.label) }, enabled = !state.busy && member.role != role,
+                                            onClick = { memberMenu = false; scope.launch { store.changeRole(member, role) } })
+                                    }
+                                    DropdownMenuItem(text = { Text("Remove", color = MaterialTheme.colorScheme.error) },
+                                        onClick = { memberMenu = false; removing = member })
+                                }
+                            }
                         }
                     }
                 }
@@ -96,7 +111,7 @@ internal fun TripGroupSheet(api: TripsApi, trip: Trip, onDismiss: () -> Unit, on
                     }
                 }
             }
-            if (state.stopped) Text("Sharing stopped. All viewer access and invitation codes have been removed.",
+            if (state.stopped) Text("Sharing stopped. All member access and invitation codes have been removed.",
                 color = MaterialTheme.colorScheme.primary)
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
@@ -116,7 +131,7 @@ internal fun TripGroupSheet(api: TripsApi, trip: Trip, onDismiss: () -> Unit, on
         }
     }
     if (confirmStop) AlertDialog(onDismissRequest = { confirmStop = false }, title = { Text("Stop sharing?") },
-        text = { Text("All viewers will lose access and all invitation codes will stop working. Your trip stays private to you.") },
+        text = { Text("All members will lose access and all invitation codes will stop working. Your trip stays private to you.") },
         confirmButton = { TextButton(onClick = { confirmStop = false; scope.launch { store.stop() } }) { Text("Stop sharing") } },
         dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("Cancel") } })
     removing?.let { member ->

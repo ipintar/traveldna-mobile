@@ -51,14 +51,14 @@ class TripSharingState(private val api: TripsApi, private val trip: Trip) {
         val result = api.getTripGroup(trip.id, page)
         require(result.page == page && result.size in 1..100 && result.items.size <= result.size)
         require(result.owner.role == TripRole.OWNER && result.self.currentUser && result.items.all {
-            it.role == TripRole.VIEWER && it.userId != result.owner.userId && it.displayName.isNotBlank()
+            it.role != TripRole.OWNER && it.userId != result.owner.userId && it.displayName.isNotBlank()
         })
         // Keep only one page in memory even for large groups.
         mutableState.value = state.value.copy(group = result)
     }
 
     suspend fun remove(member: TripMember) {
-        if (trip.access != TripRole.OWNER || member.role != TripRole.VIEWER || member.currentUser) return
+        if (trip.access != TripRole.OWNER || member.role == TripRole.OWNER || member.currentUser) return
         action {
             api.removeTripMember(trip.id, member.userId)
             loadPage()
@@ -66,8 +66,17 @@ class TripSharingState(private val api: TripsApi, private val trip: Trip) {
         }
     }
 
+    suspend fun changeRole(member: TripMember, role: TripRole) {
+        if (trip.access != TripRole.OWNER || member.role == TripRole.OWNER || member.currentUser || role == TripRole.OWNER) return
+        action {
+            api.updateTripMemberRole(trip.id, member.userId, role)
+            loadPage(state.value.group?.page ?: 0)
+            mutableState.value = state.value.copy(message = "Member role updated.")
+        }
+    }
+
     suspend fun rename(name: String) {
-        if (trip.access != TripRole.VIEWER) return
+        if (trip.access == TripRole.OWNER) return
         if (!validGroupName(name)) {
             mutableState.value = state.value.copy(error = "Use a name with 1 to 80 characters and no control characters."); return
         }
@@ -75,7 +84,7 @@ class TripSharingState(private val api: TripsApi, private val trip: Trip) {
     }
 
     suspend fun leave() {
-        if (trip.access != TripRole.VIEWER) return
+        if (trip.access == TripRole.OWNER) return
         action {
             api.leaveTripGroup(trip.id)
             mutableState.value = TripSharingUiState(left = true)
@@ -112,7 +121,7 @@ class JoinTripState(private val api: TripsApi) {
         mutableState.value = JoinTripUiState(busy = true)
         try {
             val trip = api.joinTrip(code, displayName)
-            require(trip.access == TripRole.VIEWER)
+            require(trip.access != TripRole.OWNER)
             return trip
         } catch (cancelled: CancellationException) { throw cancelled
         } catch (error: Exception) {

@@ -49,7 +49,7 @@ class TripsState(private val api: TripsApi, val scope: TripScope = TripScope.OWN
         try {
             val result = api.getTripPage(page, scope)
             require(result.page == page && result.items.size <= 100 && result.size in 1..100)
-            require(result.items.all { it.access == if (scope == TripScope.SHARED) TripRole.VIEWER else TripRole.OWNER })
+            require(result.items.all { if (scope == TripScope.SHARED) it.access != TripRole.OWNER else it.access == TripRole.OWNER })
             mutableState.update { it.copy(trips = ((if (page == 0) emptyList() else it.trips) + result.items)
                 .filterNot { trip -> trip.id in removedDuringRefresh }.distinctBy(Trip::id), hasLoaded = true,
                 page = page, hasNext = result.hasNext, totalElements = result.totalElements) }
