@@ -21,13 +21,16 @@ import androidx.compose.ui.platform.LocalContext
                 if(started) return; started=true
                 val delegate=web.createPrintDocumentAdapter("TravelDNA itinerary")
                 val adapter=object:PrintDocumentAdapter() {
+                    override fun onStart() { delegate.onStart() }
                     override fun onLayout(old:PrintAttributes?,new:PrintAttributes?,signal:CancellationSignal?,callback:LayoutResultCallback?,extras:Bundle?) {
                         delegate.onLayout(old,new,signal,callback,extras)
                     }
                     override fun onWrite(pages:Array<out PageRange>?,destination:ParcelFileDescriptor?,signal:CancellationSignal?,callback:WriteResultCallback?) {
                         delegate.onWrite(pages,destination,signal,callback)
                     }
-                    override fun onFinish() { delegate.onFinish(); web.destroy(); retained=null }
+                    override fun onFinish() {
+                        try { delegate.onFinish() } finally { web.destroy(); retained=null }
+                    }
                 }
                 try { context.getSystemService(PrintManager::class.java).print(title.take(120),adapter,PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build()) }
                 catch(failure:Exception) { web.destroy(); retained=null }
