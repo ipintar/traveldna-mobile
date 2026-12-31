@@ -45,6 +45,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import com.traveldna.app.notification.NotificationActivityDialog
 import com.traveldna.app.checklist.ChecklistSheet
 import com.traveldna.app.expense.ExpensesSheet
+import com.traveldna.app.offline.LocalOfflineAccess
 
 @Composable
 internal fun TripDetailsScreen(
@@ -83,6 +84,9 @@ internal fun TripDetailsScreen(
         }
     }
     val role = (state as? TripDetailsUiState.Ready)?.trip?.access
+    val offline=LocalOfflineAccess.current
+    var offlineMessage by remember { mutableStateOf<String?>(null) }
+    var offlineBusy by remember { mutableStateOf(false) }
     val owner = role == TripRole.OWNER
     val canEdit = role?.canEditPlan == true
     var showExpenses by rememberSaveable(tripId) { mutableStateOf(false) }
@@ -146,6 +150,12 @@ internal fun TripDetailsScreen(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
                     containerColor = MaterialTheme.colorScheme.surface) {
+                    if(offline!=null) DropdownMenuItem(text={ Text(if(offlineBusy) "Saving…" else "Save offline") },enabled=!offlineBusy,onClick={
+                        menuOpen=false; offlineBusy=true
+                        scope.launch { try { offline.vault.save(offline.userId,api.getSnapshot(tripId)); offlineMessage="Saved offline. Available from your profile." }
+                            catch(_:Exception) { offlineMessage="Could not save offline. Check connection and available space." }
+                            finally { offlineBusy=false } }
+                    })
                     DropdownMenuItem(text = { Text("Trip group") }, onClick = { menuOpen = false; showSharing = true })
                     DropdownMenuItem(text = { Text("Expenses") }, onClick = { menuOpen = false; showExpenses = true })
                     DropdownMenuItem(text = { Text("Checklist") }, onClick = { menuOpen = false; showChecklist = true })
@@ -163,6 +173,7 @@ internal fun TripDetailsScreen(
                 }
             }
         }
+        offlineMessage?.let { Text(it,style=MaterialTheme.typography.bodySmall) }
         when (val current = state) {
             TripDetailsUiState.Idle, TripDetailsUiState.Loading -> {
                 LinearProgressIndicator(Modifier.fillMaxWidth())

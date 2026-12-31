@@ -16,6 +16,7 @@ import com.traveldna.app.notification.NotificationDestination
 import com.traveldna.app.notification.NotificationsState
 import com.traveldna.app.notification.NotificationsMenu
 import com.traveldna.app.notification.ProfileAvatar
+import com.traveldna.app.offline.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -26,15 +27,21 @@ fun AccountScreen(apiBaseUrl: String, configuration: AuthConfiguration, storage:
     val controller = retainedController ?: remember(configuration, storage) { AuthState(configuration, storage) }
     DisposableEffect(controller) { onDispose { if (retainedController == null) controller.close() } }
     val state by controller.state.collectAsState()
+    val offline=rememberOfflineVault(apiBaseUrl+configuration.url)
+    var showOffline by remember { mutableStateOf(false) }
+    LaunchedEffect(state.userId) { state.userId?.let { offline.activate(it) } }
+    backHandler(showOffline) { showOffline=false }
+    if(showOffline) { OfflineLibrary(offline,state.userId) { showOffline=false }; return }
     backHandler(state.userId == null && state.form != AccountForm.SIGN_IN && !state.busy) {
         controller.launch { showForm(AccountForm.SIGN_IN) }
     }
     if (state.initializing) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(24.dp)) {
             heading(); LinearProgressIndicator(Modifier.fillMaxWidth()); Text("Restoring your plans…")
+            TextButton(onClick={ showOffline=true }) { Text("Saved offline plans") }
         }
     } else if (state.userId == null || state.busy) {
-        AccountFormScreen(controller, state, modifier, heading)
+        AccountFormScreen(controller, state, modifier, heading) { showOffline=true }
     } else {
         val userId = state.userId!!
         key(userId, state.generation) {
@@ -70,14 +77,17 @@ fun AccountScreen(apiBaseUrl: String, configuration: AuthConfiguration, storage:
                             Text(state.email ?: "Account", Modifier.widthIn(max = 260.dp).padding(horizontal = 16.dp, vertical = 12.dp),
                                 style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            DropdownMenuItem(text = { Text("Saved offline") }, onClick = { accountMenuOpen=false; showOffline=true })
                             DropdownMenuItem(text = { Text("Sign out") }, onClick = {
-                                accountMenuOpen = false; controller.launch { signOut() }
+                                accountMenuOpen = false; controller.launch { offline.clear(); signOut() }
                             })
                         }
                     }
                 }
-                TripsScreen(apiBaseUrl, Modifier.weight(1f), backHandler, session = session, suppliedApi = api,
-                    notificationDestination = destination, onNotificationHandled = { destination = null }, liveRevision = tripsRevision)
+                CompositionLocalProvider(LocalOfflineAccess provides OfflineAccess(offline,userId)) {
+                    TripsScreen(apiBaseUrl, Modifier.weight(1f), backHandler, session = session, suppliedApi = api,
+                        notificationDestination = destination, onNotificationHandled = { destination = null }, liveRevision = tripsRevision)
+                }
             }
         }
     }

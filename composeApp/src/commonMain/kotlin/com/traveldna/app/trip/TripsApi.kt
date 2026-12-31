@@ -41,6 +41,8 @@ import com.traveldna.app.expense.ExpenseRequest
 import com.traveldna.app.expense.ExpenseCategory
 import com.traveldna.app.expense.ExpenseCurrencyRequest
 
+import com.traveldna.app.offline.TripSnapshot
+
 class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val session: ApiSession? = null) : TripEventSource {
     private val tripsUrl = "${baseUrl.trimEnd('/')}/api/trips"
     private val client = if (engine == null) {
@@ -218,6 +220,14 @@ class TripsApi(baseUrl: String, engine: HttpClientEngine? = null, private val se
             404 -> throw TripNotFoundException()
             else -> throw TripApiException("Could not confirm that sharing stopped. Try again.")
         }
+    }
+
+    suspend fun getSnapshot(tripId: String): TripSnapshot {
+        val response=client.get("$tripsUrl/$tripId/snapshot")
+        if(response.status.value==404) throw TripNotFoundException()
+        if(response.status.value==409) throw TripApiException("Save/export supports up to 500 activities per trip.")
+        if(response.status.value!=200) throw TripApiException("Could not download plan. Check your connection.")
+        return response.body()
     }
 
     suspend fun getExpenses(tripId: String, page: Int = 0): ExpensePage {

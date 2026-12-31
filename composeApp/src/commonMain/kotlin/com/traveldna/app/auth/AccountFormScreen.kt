@@ -13,7 +13,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun AccountFormScreen(controller: AuthState, state: AuthUiState, modifier: Modifier, heading: @Composable () -> Unit) {
+internal fun AccountFormScreen(controller: AuthState, state: AuthUiState, modifier: Modifier, heading: @Composable () -> Unit, onOffline: () -> Unit = {}) {
     var email by rememberSaveable { mutableStateOf(state.pendingEmail) }
     // Neither passwords nor callback credentials are stored in saved instance state.
     val password = remember(state.form) { TextFieldState() }
@@ -29,6 +29,7 @@ internal fun AccountFormScreen(controller: AuthState, state: AuthUiState, modifi
     }
     Column(modifier.verticalScroll(rememberScrollState()).imePadding(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         heading()
+        TextButton(onClick=onOffline) { Text("Saved offline plans") }
         Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.headlineLarge)
