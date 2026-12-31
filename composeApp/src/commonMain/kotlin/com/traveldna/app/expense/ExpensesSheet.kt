@@ -57,7 +57,6 @@ internal fun ExpensesSheet(api: TripsApi, trip: Trip, liveRevision: Long, onDism
             if(trip.access.canEditPlan) Button(enabled=canWrite,onClick={ currencyAtOpen=state.summary?.currency.orEmpty(); editing=null; name=""; amount=""; categoryName="OTHER"; form=true }) { Text("+ Add expense") }
             else Text("Read only",style=MaterialTheme.typography.labelSmall)
             if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if(currencyAtOpen!=state.summary?.currency) Text("Currency changed. Close and reopen this form before saving.",color=MaterialTheme.colorScheme.error)
             state.error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
             if(state.needsReview) Text("Refresh and check before making another change.")
             if(state.loaded && state.items.isEmpty()) Text("No expenses yet.")
